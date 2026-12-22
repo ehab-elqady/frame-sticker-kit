@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../main.dart';
+import '../share_intent.dart';
 import '../models.dart';
 import '../store.dart';
 import '../theme.dart';
 import 'pack_screen.dart';
+import 'editor_screen.dart';
+import 'logs_screen.dart';
 import 'pick_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -14,6 +18,42 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   void _refresh() => setState(() {});
+
+  @override
+  void initState() {
+    super.initState();
+    ShareIntent.latest.addListener(_onShared);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onShared());
+  }
+
+  @override
+  void dispose() {
+    ShareIntent.latest.removeListener(_onShared);
+    super.dispose();
+  }
+
+  /// مشاركة واردة: رابط ⇒ شاشة التحميل تبدأ لوحدها، ملف فيديو ⇒ المحرر على طول.
+  Future<void> _onShared() async {
+    final data = ShareIntent.latest.value;
+    if (data == null || !mounted) return;
+    ShareIntent.latest.value = null;
+    final type = data['type'] ?? '';
+    if (type == 'video' && (data['path'] ?? '').isNotEmpty) {
+      await Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => EditorScreen(videoPath: data['path']!)));
+      _refresh();
+      return;
+    }
+    final url = ShareIntent.firstUrl(data['text'] ?? '');
+    if (url == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('مفيش رابط فيديو في اللي شاركته')));
+      return;
+    }
+    await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => PickScreen(initialLink: url, autoStart: true)));
+    _refresh();
+  }
 
   Future<void> _newSticker() async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PickScreen()));
@@ -27,11 +67,19 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         backgroundColor: T.ink,
         elevation: 0,
+        actions: [
+          IconButton(
+            tooltip: 'آخر الأخطاء',
+            icon: const Icon(Icons.bug_report_outlined),
+            onPressed: () => Navigator.of(context)
+                .push(MaterialPageRoute(builder: (_) => const LogsScreen())),
+          ),
+        ],
         title: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('لقطة', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
-            Text('ستيكر متحرك بصوت من فيديو', style: T.onDarkSmall),
+            Text('ستيكر متحرك بصوت من فيديو · $appVersion', style: T.onDarkSmall),
           ],
         ),
       ),

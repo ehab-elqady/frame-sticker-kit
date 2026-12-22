@@ -15,10 +15,16 @@ class Store {
   late Directory root;
   bool _ready = false;
 
+  /// للتستات: مسار بديل بدل مجلد التطبيق.
+  String? rootOverride;
+
   Future<void> init() async {
     if (_ready) return;
-    final docs = await getApplicationDocumentsDirectory();
+    final docs = rootOverride == null
+        ? await getApplicationDocumentsDirectory()
+        : Directory(rootOverride!);
     root = Directory('${docs.path}/laqta');
+    if (!root.existsSync()) root.createSync(recursive: true);
     if (!root.existsSync()) root.createSync(recursive: true);
     final f = File('${root.path}/packs.json');
     if (f.existsSync()) {

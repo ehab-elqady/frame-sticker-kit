@@ -25,7 +25,11 @@ class MediaInfo {
 }
 
 class FfmpegTools {
+  /// في الاختبارات مفيش plugin حقيقي، فبنقفل المسار ده.
+  static bool disabled = false;
+
   static Future<MediaInfo?> probe(String path) async {
+    if (disabled) return null;
     final s = await FFprobeKit.getMediaInformation(path);
     final info = s.getMediaInformation();
     if (info == null) return null;
@@ -62,6 +66,7 @@ class FfmpegTools {
     required String outPath,
     void Function(String msg)? onLog,
   }) async {
+    if (disabled) return null;
     final r = crop.toPixels(srcWidth, srcHeight);
     onLog?.call('قص ${r.w}x${r.h} من (${r.x},${r.y})');
     final secs = (durationMs / 1000).toStringAsFixed(3);
@@ -92,8 +97,28 @@ class FfmpegTools {
     return null;
   }
 
+  /// مصغّرات من الفيديو نفسه لشريط القص.
+  static Future<List<String>> thumbnails(
+      String input, String dirPath, int count, double seconds) async {
+    if (disabled) return const [];
+    final fps = seconds <= 0 ? 1.0 : (count / seconds);
+    final pattern = '$dirPath/th_%02d.jpg';
+    final cmd = '-y -i "$input" -vf "fps=${fps.toStringAsFixed(4)},scale=160:-2" '
+        '-frames:v $count -q:v 5 "$pattern"';
+    final s = await FFmpegKit.execute(cmd);
+    final rc = await s.getReturnCode();
+    if (!ReturnCode.isSuccess(rc)) return const [];
+    final out = <String>[];
+    for (var i = 1; i <= count; i++) {
+      final f = File('$dirPath/th_${i.toString().padLeft(2, '0')}.jpg');
+      if (f.existsSync()) out.add(f.path);
+    }
+    return out;
+  }
+
   /// هل الفيديو فيه مسار صوت أصلًا؟
   static Future<bool> hasAudio(String path) async {
+    if (disabled) return false;
     final s = await FFprobeKit.getMediaInformation(path);
     final info = s.getMediaInformation();
     if (info == null) return false;
@@ -134,6 +159,7 @@ class FfmpegTools {
 
   /// أيقونة الحزمة ٩٦×٩٦ من أول ستيكر.
   static Future<String?> trayIcon(String stickerPath, String outPath) async {
+    if (disabled) return null;
     final cmd = '-y -i "$stickerPath" -frames:v 1 -vf scale=${Wa.traySize}:${Wa.traySize} "$outPath"';
     final s = await FFmpegKit.execute(cmd);
     final rc = await s.getReturnCode();

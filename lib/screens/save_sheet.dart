@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../error_log.dart';
 import '../ffmpeg_tools.dart';
 import '../models.dart';
 import '../store.dart';
@@ -30,36 +31,52 @@ class _SaveSheetState extends State<SaveSheet> {
   }
 
   Future<void> _save() async {
+    final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
     setState(() => _busy = true);
-    final pack = _target ?? await Store.i.createPack(_name.text.trim().isEmpty ? 'حزمة' : _name.text.trim());
-    final dir = Store.i.packDir(pack);
-    final sid = Store.i.newStickerId();
-    final webp = File('${dir.path}/$sid.webp');
-    File(widget.webpPath).copySync(webp.path);
-    String? opusName;
-    if (widget.opusPath != null) {
-      final src = File(widget.opusPath!);
-      if (src.existsSync()) {
-        src.copySync('${dir.path}/$sid.opus');
-        opusName = '$sid.opus';
+    try {
+      final pack = _target ??
+          await Store.i.createPack(_name.text.trim().isEmpty ? 'حزمة' : _name.text.trim());
+      final dir = Store.i.packDir(pack);
+      final sid = Store.i.newStickerId();
+      final webp = File('${dir.path}/$sid.webp');
+      File(widget.webpPath).copySync(webp.path);
+      String? opusName;
+      if (widget.opusPath != null) {
+        final src = File(widget.opusPath!);
+        if (src.existsSync()) {
+          src.copySync('${dir.path}/$sid.opus');
+          opusName = '$sid.opus';
+        }
       }
+      pack.stickers.add(Sticker(
+        id: sid,
+        webp: '$sid.webp',
+        opus: opusName,
+        durationMs: widget.durationMs,
+      ));
+      if (pack.stickers.length == 1) {
+        // أيقونة الحزمة تحسين شكلي — لو فشلت مش هنفشل الحفظ.
+        try {
+          await FfmpegTools.trayIcon(webp.path, '${dir.path}/tray.webp');
+        } catch (e, st) {
+          ErrorLog.record(e, st, where: 'trayIcon');
+        }
+      }
+      await Store.i.bumpVersion(pack);
+      if (!mounted) return;
+      setState(() => _busy = false);
+      // بنرجع للرئيسية، وبعدها بنستخدم الـmessenger اللي اتقفل قبل القفل — مش الـcontext الميت.
+      nav.popUntil((r) => r.isFirst);
+      messenger.showSnackBar(
+        SnackBar(content: Text('تمت الإضافة إلى «${pack.name}» · ${pack.count} ستيكر')),
+      );
+    } catch (e, st) {
+      ErrorLog.record(e, st, where: 'SaveSheet._save');
+      if (!mounted) return;
+      setState(() => _busy = false);
+      messenger.showSnackBar(SnackBar(content: Text('الحفظ فشل: $e')));
     }
-    pack.stickers.add(Sticker(
-      id: sid,
-      webp: '$sid.webp',
-      opus: opusName,
-      durationMs: widget.durationMs,
-    ));
-    if (pack.stickers.length == 1) {
-      await FfmpegTools.trayIcon(webp.path, '${dir.path}/tray.webp');
-    }
-    await Store.i.bumpVersion(pack);
-    if (!mounted) return;
-    setState(() => _busy = false);
-    Navigator.of(context).popUntil((r) => r.isFirst);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('تمت الإضافة إلى «${pack.name}» · ${pack.count} ستيكر')),
-    );
   }
 
   @override

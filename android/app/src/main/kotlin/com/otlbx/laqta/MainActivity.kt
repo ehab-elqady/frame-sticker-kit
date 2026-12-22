@@ -11,12 +11,28 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
 
     private val channelName = "laqta/whatsapp"
+    private val shareChannelName = "laqta/share"
     private var pending: MethodChannel.Result? = null
+    private var shareChannel: MethodChannel? = null
+    private var pendingShare: Map<String, String>? = null
 
     private val authority: String get() = "$packageName${StickerContentProvider.AUTHORITY_SUFFIX}"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        shareChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, shareChannelName)
+        shareChannel?.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getInitial" -> {
+                    val v = pendingShare
+                    pendingShare = null
+                    result.success(v)
+                }
+                else -> result.notImplemented()
+            }
+        }
+        handleShareIntent(intent)
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -74,6 +90,40 @@ class MainActivity : FlutterActivity() {
         } catch (e: Exception) {
             pending = null
             result.error("no_whatsapp", "WhatsApp did not accept the intent", null)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleShareIntent(intent)
+    }
+
+    /// مشاركة واردة من تطبيق تاني: نص فيه رابط، أو ملف فيديو.
+    private fun handleShareIntent(intent: Intent?) {
+        if (intent == null || intent.action != Intent.ACTION_SEND) return
+        val type = intent.type ?: ""
+        val data: Map<String, String> = if (type.startsWith("video/")) {
+            val uri: android.net.Uri? = intent.getParcelableExtra(Intent.EXTRA_STREAM)
+            val path = uri?.let { copyToCache(it) } ?: ""
+            mapOf("type" to "video", "path" to path)
+        } else {
+            mapOf("type" to "text", "text" to (intent.getStringExtra(Intent.EXTRA_TEXT) ?: ""))
+        }
+        val ch = shareChannel
+        if (ch == null) pendingShare = data else ch.invokeMethod("shared", data)
+    }
+
+    private fun copyToCache(uri: android.net.Uri): String? {
+        return try {
+            val name = "shared_${System.currentTimeMillis()}.mp4"
+            val out = java.io.File(cacheDir, name)
+            contentResolver.openInputStream(uri)?.use { input ->
+                out.outputStream().use { output -> input.copyTo(output) }
+            }
+            out.absolutePath
+        } catch (e: Exception) {
+            null
         }
     }
 

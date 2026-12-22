@@ -7,9 +7,10 @@ import 'package:video_player/video_player.dart';
 import '../crop.dart';
 import '../ffmpeg_tools.dart';
 import '../theme.dart';
+import '../widgets/trim_bar.dart';
 import 'preview_screen.dart';
 
-/// شاشة التحرير: معاينة حيّة جنب الفيديو — نفس اللي هيطلع بالظبط.
+/// محرر بسيط: فيديو فوق، شريط زمني بمصغّرات ومقبضين تحت، وزرار واحد للتالي.
 class EditorScreen extends StatefulWidget {
   const EditorScreen({super.key, required this.videoPath});
   final String videoPath;
@@ -28,13 +29,18 @@ class _EditorScreenState extends State<EditorScreen> {
   bool _advanced = false;
   String _progress = '';
 
-  double _startMs = 0;
-  double _endMs = 0;
+  List<File> _thumbs = const [];
+  Duration _start = Duration.zero;
+  Duration _end = Duration.zero;
+  Duration _pos = Duration.zero;
+  bool _seeking = false;
+
   double _cropSize = 1.0;
   double _cx = 0.0;
   double _cy = 0.0;
 
   static const _fps = 15;
+  static const _maxMs = 10000;
 
   @override
   void initState() {
@@ -47,27 +53,38 @@ class _EditorScreenState extends State<EditorScreen> {
     final hasAudio = await FfmpegTools.hasAudio(widget.videoPath);
     final c = VideoPlayerController.file(File(widget.videoPath));
     await c.initialize();
-    c.setLooping(false);
+    final totalMs = info?.durationMs ?? c.value.duration.inMilliseconds;
+    final endMs = totalMs > _maxMs ? _maxMs : totalMs;
     c.addListener(_tick);
     if (!mounted) return;
     setState(() {
       _c = c;
       _info = info;
       _hasAudio = hasAudio;
-      final total = (info?.durationMs ?? c.value.duration.inMilliseconds).toDouble();
-      _endMs = total > Wa.maxSeconds * 1000 ? Wa.maxSeconds * 1000.0 : total;
+      _start = Duration.zero;
+      _end = Duration(milliseconds: endMs);
       _ready = true;
     });
-    await c.seekTo(Duration.zero);
+
+    final tmp = await getTemporaryDirectory();
+    final dir = Directory('${tmp.path}/thumbs_${DateTime.now().millisecondsSinceEpoch}')
+      ..createSync(recursive: true);
+    final paths = await FfmpegTools.thumbnails(widget.videoPath, dir.path, 8, totalMs / 1000);
+    if (!mounted) return;
+    setState(() => _thumbs = paths.map((p) => File(p)).toList());
+
+    await c.seekTo(_start);
     await c.play();
   }
 
   void _tick() {
     final c = _c;
-    if (c == null || !c.value.isInitialized) return;
-    final pos = c.value.position.inMilliseconds.toDouble();
-    if (pos > _endMs) {
-      c.seekTo(Duration(milliseconds: _startMs.round()));
+    if (c == null || !c.value.isInitialized || _seeking) return;
+    final pos = c.value.position;
+    if (mounted) setState(() => _pos = pos);
+    if (pos >= _end || pos < _start - const Duration(milliseconds: 120)) {
+      _seeking = true;
+      c.seekTo(_start).then((_) => _seeking = false);
     }
   }
 
@@ -78,29 +95,43 @@ class _EditorScreenState extends State<EditorScreen> {
     super.dispose();
   }
 
-  // هندسة المعاينة الحالية — نفس القيم بترسم المربع وبتتحول لمستطيل القص.
-  ({double dw, double dh, double left, double top, double side}) _geom(
-      double boxW, double boxH) {
+  Duration get _duration => _end - _start;
+  int get _frames => ((_duration.inMilliseconds / 1000) * _fps).round().clamp(1, 100000);
+
+  ({double dw, double dh, double left, double top, double side}) _geom(double boxW, double boxH) {
     final vw = (_info?.width ?? 1).toDouble(), vh = (_info?.height ?? 1).toDouble();
     final scale = (boxW / vw).clamp(0.0, boxH / vh);
     final dw = vw * scale, dh = vh * scale;
     final side = _cropSize * (dw < dh ? dw : dh);
     final maxX = dw - side, maxY = dh - side;
-    final left = (maxX / 2) * (1 + _cx);
-    final top = (maxY / 2) * (1 + _cy);
-    return (dw: dw, dh: dh, left: left, top: top, side: side);
+    return (dw: dw, dh: dh, left: (maxX / 2) * (1 + _cx), top: (maxY / 2) * (1 + _cy), side: side);
   }
 
   CropRect _cropFor(double boxW, double boxH) {
     final g = _geom(boxW, boxH);
     return CropRect.fromDisplay(
-        left: g.left, top: g.top, side: g.side, displayWidth: g.dw, displayHeight: g.dh);
+      left: g.left,
+      top: g.top,
+      side: g.side,
+      displayWidth: g.dw,
+      displayHeight: g.dh,
+      videoWidth: _info?.width ?? 1,
+      videoHeight: _info?.height ?? 1,
+    );
   }
 
-  Size _lastStage = const Size(1, 1);
+  Size _stageSize = const Size(1, 1);
 
-  int get _durationMs => (_endMs - _startMs).round();
-  int get _frames => ((_durationMs / 1000) * _fps).round().clamp(1, 100000);
+  void _setRange(Duration s, Duration e) {
+    setState(() {
+      _start = s;
+      _end = e;
+    });
+    if (_pos < _start || _pos > _end) {
+      _seeking = true;
+      _c?.seekTo(_start).then((_) => _seeking = false);
+    }
+  }
 
   Future<void> _generate() async {
     if (_info == null) return;
@@ -115,9 +146,9 @@ class _EditorScreenState extends State<EditorScreen> {
 
     final w = await FfmpegTools.buildSticker(
       input: widget.videoPath,
-      startMs: _startMs.round(),
-      durationMs: _durationMs,
-      crop: _cropFor(_lastStage.width, _lastStage.height),
+      startMs: _start.inMilliseconds,
+      durationMs: _duration.inMilliseconds,
+      crop: _cropFor(_stageSize.width, _stageSize.height),
       srcWidth: _info!.width,
       srcHeight: _info!.height,
       outPath: webp,
@@ -143,8 +174,8 @@ class _EditorScreenState extends State<EditorScreen> {
       setState(() => _progress = 'بنعمل الصوت');
       final s = await FfmpegTools.buildSound(
         input: widget.videoPath,
-        startMs: _startMs.round(),
-        durationMs: _durationMs,
+        startMs: _start.inMilliseconds,
+        durationMs: _duration.inMilliseconds,
         outPath: opus,
         onLog: (m) {
           if (mounted) setState(() => _progress = m);
@@ -166,7 +197,7 @@ class _EditorScreenState extends State<EditorScreen> {
       builder: (_) => PreviewScreen(
         webpPath: w,
         opusPath: soundPath,
-        durationMs: _durationMs,
+        durationMs: _duration.inMilliseconds,
         note: note,
       ),
     ));
@@ -181,17 +212,15 @@ class _EditorScreenState extends State<EditorScreen> {
       appBar: AppBar(backgroundColor: T.ink, elevation: 0, title: const Text('قصّ واقتصاص')),
       body: !_ready || _c == null
           ? const Center(child: CircularProgressIndicator(color: T.red))
-          : Column(children: [Expanded(child: _stage()), _sheet()]),
+          : Column(children: [Expanded(child: _stage()), _controls()]),
     );
   }
 
   Widget _stage() {
     return LayoutBuilder(builder: (ctx, box) {
       final g = _geom(box.maxWidth, box.maxHeight);
-      _lastStage = Size(box.maxWidth, box.maxHeight);
+      _stageSize = Size(box.maxWidth, box.maxHeight);
       final maxX = g.dw - g.side, maxY = g.dh - g.side;
-      final left = g.left, top = g.top, side = g.side;
-
       return Column(
         children: [
           Expanded(
@@ -212,8 +241,8 @@ class _EditorScreenState extends State<EditorScreen> {
                     ),
                   ),
                   Positioned(
-                    left: left.clamp(0.0, maxX < 0 ? 0.0 : maxX),
-                    top: top.clamp(0.0, maxY < 0 ? 0.0 : maxY),
+                    left: g.left.clamp(0.0, maxX < 0 ? 0.0 : maxX),
+                    top: g.top.clamp(0.0, maxY < 0 ? 0.0 : maxY),
                     child: GestureDetector(
                       onPanUpdate: (d) {
                         setState(() {
@@ -222,8 +251,8 @@ class _EditorScreenState extends State<EditorScreen> {
                         });
                       },
                       child: Container(
-                        width: side,
-                        height: side,
+                        width: g.side,
+                        height: g.side,
                         decoration: BoxDecoration(border: Border.all(color: T.red, width: 2.5)),
                         child: const Align(
                           alignment: Alignment.topRight,
@@ -239,18 +268,17 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
             ),
           ),
-          _livePreview(g.dw, g.dh, left, top, side),
+          _livePreview(g.dw, g.dh, g.left, g.top, g.side),
         ],
       );
     });
   }
 
   Widget _livePreview(double dw, double dh, double left, double top, double side) {
-    const p = 108.0;
+    const p = 92.0;
     final k = side <= 0 ? 1.0 : p / side;
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
-      color: T.ink,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
       child: Row(
         children: [
           ClipRRect(
@@ -284,26 +312,24 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
             ),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Text('معاينة الستيكر',
-                    style: TextStyle(color: T.beige, fontWeight: FontWeight.w800, fontSize: 15)),
-                const SizedBox(height: 4),
-                Text('٥١٢×٥١٢ · ${(_durationMs / 1000).toStringAsFixed(1)} ث · $_frames إطار',
+                    style: TextStyle(color: T.beige, fontWeight: FontWeight.w800, fontSize: 14)),
+                const SizedBox(height: 3),
+                Text(
+                    '٥١٢×٥١٢ · ${(_duration.inMilliseconds / 1000).toStringAsFixed(1)} ث · $_frames إطار',
                     style: T.onDarkSmall),
                 const SizedBox(height: 2),
                 Row(children: [
                   Icon(_hasAudio ? Icons.volume_up : Icons.volume_off,
-                      size: 14, color: _hasAudio ? T.beige : T.red),
+                      size: 13, color: _hasAudio ? T.beige : T.red),
                   const SizedBox(width: 4),
-                  Flexible(
-                    child: Text(_hasAudio ? 'فيه صوت' : 'صامت (مفيش صوت في الفيديو)',
-                        style: T.onDarkSmall),
-                  ),
+                  Flexible(child: Text(_hasAudio ? 'فيه صوت' : 'صامت', style: T.onDarkSmall)),
                 ]),
               ],
             ),
@@ -313,10 +339,10 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
-  Widget _sheet() {
-    final total = (_info?.durationMs ?? 1).toDouble();
-    final maxEnd = total < Wa.maxSeconds * 1000 ? total : Wa.maxSeconds * 1000.0;
-    final hi = total <= 0 ? 1.0 : total;
+  String _t(double seconds) => seconds.toStringAsFixed(1);
+
+  Widget _controls() {
+    final over = _duration.inMilliseconds >= _maxMs;
     return Container(
       decoration: const BoxDecoration(
         color: T.beige,
@@ -328,27 +354,84 @@ class _EditorScreenState extends State<EditorScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            const Expanded(child: Text('المدة', style: T.h2)),
-            Text('${(_durationMs / 1000).toStringAsFixed(1)} / ${Wa.maxSeconds} ث', style: T.num),
+            const Expanded(child: Text('المقطع', style: T.h2)),
+            Text('${_t(_duration.inMilliseconds / 1000)}ث / ١٠ث', style: T.num),
           ]),
-          RangeSlider(
-            values: RangeValues(_startMs.clamp(0, maxEnd), _endMs.clamp(_startMs + 200, maxEnd)),
-            min: 0,
-            max: hi,
-            onChanged: (v) {
-              var s = v.start, e = v.end;
-              if (e - s > Wa.maxSeconds * 1000) e = s + Wa.maxSeconds * 1000;
-              setState(() {
-                _startMs = s;
-                _endMs = e.clamp(0, maxEnd);
-              });
-              final pos = _c!.value.position.inMilliseconds.toDouble();
-              if (pos < _startMs || pos > _endMs) {
-                _c!.seekTo(Duration(milliseconds: _startMs.round()));
-              }
-            },
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 56,
+            child: _thumbs.isEmpty
+                ? Container(
+                    decoration:
+                        BoxDecoration(color: T.ink2, borderRadius: BorderRadius.circular(8)),
+                    child: const Center(
+                        child: Text('بنحمّل المصغّرات…', style: T.onDarkSmall)),
+                  )
+                : TrimBar(
+                    thumbs: _thumbs,
+                    total: Duration(milliseconds: _info?.durationMs ?? 1),
+                    start: _start,
+                    end: _end,
+                    position: _pos,
+                    maxDuration: const Duration(milliseconds: _maxMs),
+                    onChanged: _setRange,
+                  ),
           ),
+          const SizedBox(height: 6),
           Row(children: [
+            Text('من ${_t(_start.inMilliseconds / 1000)} إلى ${_t(_end.inMilliseconds / 1000)}',
+                style: T.small),
+            const Spacer(),
+            if (over)
+              const Text('الحد الأقصى ١٠ ثواني',
+                  style: TextStyle(fontSize: 12, color: T.red, fontWeight: FontWeight.w700)),
+          ]),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(
+              child: SoftButton('ابدأ من هنا', icon: Icons.first_page, onTap: () {
+                final s = _pos;
+                var e = _end;
+                if (e <= s) e = s + const Duration(seconds: 1);
+                if (e - s > const Duration(milliseconds: _maxMs)) {
+                  e = s + const Duration(milliseconds: _maxMs);
+                }
+                _setRange(s, e);
+              }),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: SoftButton('اقف لحد هنا', icon: Icons.last_page, onTap: () {
+                final e = _pos;
+                var s = _start;
+                if (e <= s) s = e - const Duration(seconds: 1);
+                if (s < Duration.zero) s = Duration.zero;
+                if (e - s > const Duration(milliseconds: _maxMs)) {
+                  s = e - const Duration(milliseconds: _maxMs);
+                }
+                _setRange(s, e);
+              }),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(
+              child: SoftButton(
+                _c!.value.isPlaying ? 'وقّف' : 'شغّل المقطع',
+                icon: _c!.value.isPlaying ? Icons.pause : Icons.play_arrow,
+                onTap: () {
+                  setState(() {
+                    if (_c!.value.isPlaying) {
+                      _c!.pause();
+                    } else {
+                      _c!.seekTo(_start);
+                      _c!.play();
+                    }
+                  });
+                },
+              ),
+            ),
+            const SizedBox(width: 8),
             Expanded(
               child: SoftButton(
                 _muted ? 'الصوت مقفول' : 'اسمع الصوت',
@@ -356,22 +439,6 @@ class _EditorScreenState extends State<EditorScreen> {
                 onTap: () {
                   setState(() => _muted = !_muted);
                   _c!.setVolume(_muted ? 0 : 1);
-                },
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: SoftButton(
-                _c!.value.isPlaying ? 'وقّف' : 'شغّل',
-                icon: _c!.value.isPlaying ? Icons.pause : Icons.play_arrow,
-                onTap: () {
-                  setState(() {
-                    if (_c!.value.isPlaying) {
-                      _c!.pause();
-                    } else {
-                      _c!.play();
-                    }
-                  });
                 },
               ),
             ),
@@ -399,7 +466,7 @@ class _EditorScreenState extends State<EditorScreen> {
                 ),
               ),
             ]),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           RedButton(_busy ? (_progress.isEmpty ? 'بنشتغل' : _progress) : 'التالي',
               busy: _busy, onTap: _busy ? null : _generate),
         ],

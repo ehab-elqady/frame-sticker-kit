@@ -7,7 +7,9 @@ import '../theme.dart';
 import 'editor_screen.dart';
 
 class PickScreen extends StatefulWidget {
-  const PickScreen({super.key});
+  const PickScreen({super.key, this.initialLink, this.autoStart = false});
+  final String? initialLink;
+  final bool autoStart;
   @override
   State<PickScreen> createState() => _PickScreenState();
 }
@@ -19,6 +21,18 @@ class _PickScreenState extends State<PickScreen> {
   String _step = '';
   List<String> _reasons = const [];
   bool _showDirect = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final l = widget.initialLink;
+    if (l != null) {
+      _link.text = l;
+      if (widget.autoStart) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _grab(l));
+      }
+    }
+  }
 
   @override
   void dispose() {
