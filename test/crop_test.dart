@@ -29,7 +29,6 @@ void main() {
     expect(px.h, 720);
     expect(px.x, 280);
     expect(px.y, 0);
-    print('CENTER ${px.x} ${px.y} ${px.w} ${px.h}');
   });
 
   test('المربع على الشمال فوق', () {
@@ -41,7 +40,6 @@ void main() {
     expect(px.y, 0);
     expect(px.w, 360);
     expect(px.h, 360);
-    print('TOPLEFT ${px.x} ${px.y} ${px.w} ${px.h}');
   });
 
   test('مربع صغير على اليمين تحت', () {
@@ -52,7 +50,6 @@ void main() {
     expect(px.w, px.h);
     expect(px.x + px.w, lessThanOrEqualTo(1280));
     expect(px.y + px.h, lessThanOrEqualTo(720));
-    print('SMALL ${px.x} ${px.y} ${px.w} ${px.h}');
   });
 
   test('المعاينة والملف من نفس التحويل', () {
