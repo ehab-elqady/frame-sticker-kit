@@ -98,8 +98,12 @@ class _EditorScreenState extends State<EditorScreen> {
   Duration get _duration => _end - _start;
   int get _frames => ((_duration.inMilliseconds / 1000) * _fps).round().clamp(1, 100000);
 
+  /// أبعاد الفيديو زي ما بيتعرض فعلًا (بعد الدوران).
+  int get _videoW => _c?.value.size.width.round() ?? _info?.width ?? 1;
+  int get _videoH => _c?.value.size.height.round() ?? _info?.height ?? 1;
+
   ({double dw, double dh, double left, double top, double side}) _geom(double boxW, double boxH) {
-    final vw = (_info?.width ?? 1).toDouble(), vh = (_info?.height ?? 1).toDouble();
+    final vw = _videoW.toDouble(), vh = _videoH.toDouble();
     final scale = (boxW / vw).clamp(0.0, boxH / vh);
     final dw = vw * scale, dh = vh * scale;
     final side = _cropSize * (dw < dh ? dw : dh);
@@ -115,8 +119,8 @@ class _EditorScreenState extends State<EditorScreen> {
       side: g.side,
       displayWidth: g.dw,
       displayHeight: g.dh,
-      videoWidth: _info?.width ?? 1,
-      videoHeight: _info?.height ?? 1,
+      videoWidth: _videoW,
+      videoHeight: _videoH,
     );
   }
 
