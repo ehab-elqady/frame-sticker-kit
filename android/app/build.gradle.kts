@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.otlbx.laqta"
-    compileSdk = 35
+    compileSdk = 36
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -27,8 +27,6 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
-
-    buildToolsVersion = "35.0.0"
 
     buildTypes {
         release {
