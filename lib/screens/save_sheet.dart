@@ -7,10 +7,11 @@ import '../models.dart';
 import '../store.dart';
 import '../theme.dart';
 
+/// شاشة الحفظ — Scaffold كامل (مش Container عايم) عشان متطلعش سودا.
 class SaveSheet extends StatefulWidget {
   const SaveSheet({super.key, required this.webpPath, required this.opusPath, required this.durationMs});
   final String webpPath;
-  final String opusPath;
+  final String? opusPath;
   final int durationMs;
 
   @override
@@ -34,13 +35,19 @@ class _SaveSheetState extends State<SaveSheet> {
     final dir = Store.i.packDir(pack);
     final sid = Store.i.newStickerId();
     final webp = File('${dir.path}/$sid.webp');
-    final opus = File('${dir.path}/$sid.opus');
     File(widget.webpPath).copySync(webp.path);
-    File(widget.opusPath).copySync(opus.path);
+    String? opusName;
+    if (widget.opusPath != null) {
+      final src = File(widget.opusPath!);
+      if (src.existsSync()) {
+        src.copySync('${dir.path}/$sid.opus');
+        opusName = '$sid.opus';
+      }
+    }
     pack.stickers.add(Sticker(
       id: sid,
       webp: '$sid.webp',
-      opus: '$sid.opus',
+      opus: opusName,
       durationMs: widget.durationMs,
     ));
     if (pack.stickers.length == 1) {
@@ -58,58 +65,56 @@ class _SaveSheetState extends State<SaveSheet> {
   @override
   Widget build(BuildContext context) {
     final packs = Store.i.packs;
-    return Container(
-      decoration: const BoxDecoration(color: T.beige, borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 22),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return Scaffold(
+      backgroundColor: T.beige,
+      appBar: AppBar(
+        backgroundColor: T.beige,
+        foregroundColor: T.ink,
+        elevation: 0,
+        title: const Text('حفظ في حزمة', style: TextStyle(color: T.ink, fontWeight: FontWeight.w800)),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
-          const SheetTitle('حفظ في حزمة', sub: 'كل حزمة لازم ٣ ستيكرات على الأقل عشان تتصدّر لواتساب.'),
+          const Text('كل حزمة لازم ٣ ستيكرات على الأقل عشان تتصدّر لواتساب.', style: T.small),
           const SizedBox(height: 14),
-          if (packs.isNotEmpty)
-            SizedBox(
-              height: 92,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: packs.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 10),
-                itemBuilder: (_, i) {
-                  final p = packs[i];
-                  final sel = _target?.id == p.id;
-                  return GestureDetector(
-                    onTap: () => setState(() => _target = sel ? null : p),
-                    child: Container(
-                      width: 150,
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: sel ? T.red : Colors.white,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: sel ? T.red : T.beigeDeep, width: 2),
+          ...packs.map((p) {
+            final sel = _target?.id == p.id;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: InkWell(
+                onTap: () => setState(() => _target = sel ? null : p),
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: sel ? T.red : Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: sel ? T.red : T.beigeDeep, width: 2),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(sel ? Icons.check_circle : Icons.folder_outlined,
+                          color: sel ? Colors.white : T.muted, size: 22),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(p.name,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 16,
+                                color: sel ? Colors.white : T.ink)),
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(p.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 15,
-                                  color: sel ? Colors.white : T.ink)),
-                          const SizedBox(height: 4),
-                          Text('${p.count} ستيكر',
-                              style: TextStyle(fontSize: 13, color: sel ? Colors.white70 : T.muted)),
-                        ],
-                      ),
-                    ),
-                  );
-                },
+                      Text('${p.count} ستيكر',
+                          style: TextStyle(fontSize: 13, color: sel ? Colors.white70 : T.muted)),
+                    ],
+                  ),
+                ),
               ),
-            ),
+            );
+          }),
           if (_target == null) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 6),
             TextField(
               controller: _name,
               style: T.body,
@@ -121,7 +126,7 @@ class _SaveSheetState extends State<SaveSheet> {
               ),
             ),
           ],
-          const SizedBox(height: 14),
+          const SizedBox(height: 18),
           RedButton('حفظ', busy: _busy, onTap: _busy ? null : _save),
         ],
       ),

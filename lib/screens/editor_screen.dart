@@ -6,7 +6,7 @@ import 'package:video_player/video_player.dart';
 
 import '../ffmpeg_tools.dart';
 import '../theme.dart';
-import 'save_sheet.dart';
+import 'preview_screen.dart';
 
 class EditorScreen extends StatefulWidget {
   const EditorScreen({super.key, required this.videoPath});
@@ -93,27 +93,41 @@ class _EditorScreenState extends State<EditorScreen> {
       _snack('مقدرناش نطلّع ستيكر بحجم مناسب. جرّب مدة أقصر أو مربع أصغر.');
       return;
     }
-    setState(() => _progress = 'بنعمل الصوت');
-    final s = await FfmpegTools.buildSound(
-      input: widget.videoPath,
-      startMs: _startMs.round(),
-      durationMs: _durationMs,
-      outPath: opus,
-      onLog: (m) {
-        if (mounted) setState(() => _progress = m);
-      },
-    );
+    String? soundPath;
+    var note = '';
+    final hasAudio = await FfmpegTools.hasAudio(widget.videoPath);
+    if (!hasAudio) {
+      note = 'الفيديو ده مفيش فيه صوت، فهيتحفظ ستيكر صامت.';
+    } else {
+      setState(() => _progress = 'بنعمل الصوت');
+      final s = await FfmpegTools.buildSound(
+        input: widget.videoPath,
+        startMs: _startMs.round(),
+        durationMs: _durationMs,
+        outPath: opus,
+        onLog: (m) {
+          if (mounted) setState(() => _progress = m);
+        },
+      );
+      if (!mounted) return;
+      if (s == null) {
+        note = 'الصوت مش مطابق لشروط واتساب، فهيتحفظ ستيكر صامت بدون صوت.';
+      } else {
+        soundPath = s;
+      }
+    }
     if (!mounted) return;
     setState(() {
       _busy = false;
       _progress = '';
     });
-    if (s == null) {
-      _snack('الصوت مش مطابق لشروط واتساب، فمش هنحفظ ستيكر بصوت ناقص.');
-      return;
-    }
     await Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => SaveSheet(webpPath: webp, opusPath: opus, durationMs: _durationMs),
+      builder: (_) => PreviewScreen(
+        webpPath: w,
+        opusPath: soundPath,
+        durationMs: _durationMs,
+        note: note,
+      ),
     ));
   }
 

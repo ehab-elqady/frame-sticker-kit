@@ -93,6 +93,17 @@ class FfmpegTools {
     return null;
   }
 
+  /// هل الفيديو فيه مسار صوت أصلًا؟
+  static Future<bool> hasAudio(String path) async {
+    final s = await FFprobeKit.getMediaInformation(path);
+    final info = s.getMediaInformation();
+    if (info == null) return false;
+    for (final st in info.getStreams()) {
+      if (st.getType() == 'audio') return true;
+    }
+    return false;
+  }
+
   /// صوت مونو ٤٨ك بصيغة opus، وبعد loudnorm بنملأ أي فراغات في التوقيتات.
   static Future<String?> buildSound({
     required String input,
