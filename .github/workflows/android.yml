@@ -26,15 +26,15 @@ jobs:
         run: flutter pub get
       - name: Analyze
         run: flutter analyze
-      - name: Build APK
-        run: flutter build apk --release --target-platform android-arm64
-      - name: Collect
-        run: cp build/app/outputs/flutter-apk/app-release.apk laqta.apk
+      - name: Build APK per ABI
+        run: flutter build apk --release --split-per-abi
+      - name: Sizes
+        run: ls -l build/app/outputs/flutter-apk/
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.run_number }}
-          files: laqta.apk
+          tag_name: build-${{ github.run_number }}-abi
+          files: build/app/outputs/flutter-apk/*.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: laqta-apk
-          path: laqta.apk
+          name: laqta-apks
+          path: build/app/outputs/flutter-apk/*.apk
