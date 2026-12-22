@@ -8,6 +8,7 @@ import '../ffmpeg_tools.dart';
 import '../theme.dart';
 import 'preview_screen.dart';
 
+/// شاشة التحرير: معاينة حيّة جنب الفيديو — نفس اللي هيطلع بالظبط.
 class EditorScreen extends StatefulWidget {
   const EditorScreen({super.key, required this.videoPath});
   final String videoPath;
@@ -20,8 +21,10 @@ class _EditorScreenState extends State<EditorScreen> {
   VideoPlayerController? _c;
   MediaInfo? _info;
   bool _ready = false;
+  bool _hasAudio = false;
   bool _muted = false;
   bool _busy = false;
+  bool _advanced = false;
   String _progress = '';
 
   double _startMs = 0;
@@ -29,6 +32,8 @@ class _EditorScreenState extends State<EditorScreen> {
   double _cropSize = 1.0;
   double _cx = 0.0;
   double _cy = 0.0;
+
+  static const _fps = 15;
 
   @override
   void initState() {
@@ -38,26 +43,42 @@ class _EditorScreenState extends State<EditorScreen> {
 
   Future<void> _init() async {
     final info = await FfmpegTools.probe(widget.videoPath);
+    final hasAudio = await FfmpegTools.hasAudio(widget.videoPath);
     final c = VideoPlayerController.file(File(widget.videoPath));
     await c.initialize();
-    c.setLooping(true);
+    c.setLooping(false);
+    c.addListener(_tick);
     if (!mounted) return;
     setState(() {
       _c = c;
       _info = info;
+      _hasAudio = hasAudio;
       final total = (info?.durationMs ?? c.value.duration.inMilliseconds).toDouble();
       _endMs = total > Wa.maxSeconds * 1000 ? Wa.maxSeconds * 1000.0 : total;
       _ready = true;
     });
+    await c.seekTo(Duration.zero);
+    await c.play();
+  }
+
+  void _tick() {
+    final c = _c;
+    if (c == null || !c.value.isInitialized) return;
+    final pos = c.value.position.inMilliseconds.toDouble();
+    if (pos > _endMs) {
+      c.seekTo(Duration(milliseconds: _startMs.round()));
+    }
   }
 
   @override
   void dispose() {
+    _c?.removeListener(_tick);
     _c?.dispose();
     super.dispose();
   }
 
   int get _durationMs => (_endMs - _startMs).round();
+  int get _frames => ((_durationMs / 1000) * _fps).round().clamp(1, 100000);
 
   Future<void> _generate() async {
     if (_info == null) return;
@@ -93,10 +114,10 @@ class _EditorScreenState extends State<EditorScreen> {
       _snack('مقدرناش نطلّع ستيكر بحجم مناسب. جرّب مدة أقصر أو مربع أصغر.');
       return;
     }
+
     String? soundPath;
     var note = '';
-    final hasAudio = await FfmpegTools.hasAudio(widget.videoPath);
-    if (!hasAudio) {
+    if (!_hasAudio) {
       note = 'الفيديو ده مفيش فيه صوت، فهيتحفظ ستيكر صامت.';
     } else {
       setState(() => _progress = 'بنعمل الصوت');
@@ -111,7 +132,7 @@ class _EditorScreenState extends State<EditorScreen> {
       );
       if (!mounted) return;
       if (s == null) {
-        note = 'الصوت مش مطابق لشروط واتساب، فهيتحفظ ستيكر صامت بدون صوت.';
+        note = 'الصوت مش مطابق لشروط واتساب، فهيتحفظ ستيكر صامت.';
       } else {
         soundPath = s;
       }
@@ -153,50 +174,126 @@ class _EditorScreenState extends State<EditorScreen> {
       final maxX = dw - side, maxY = dh - side;
       final left = (maxX / 2) * (1 + _cx);
       final top = (maxY / 2) * (1 + _cy);
-      return Center(
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            SizedBox(
-              width: dw,
-              height: dh,
-              child: FittedBox(
-                fit: BoxFit.contain,
-                child: SizedBox(
-                  width: _c!.value.size.width,
-                  height: _c!.value.size.height,
-                  child: VideoPlayer(_c!),
-                ),
+
+      return Column(
+        children: [
+          Expanded(
+            child: Center(
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  SizedBox(
+                    width: dw,
+                    height: dh,
+                    child: FittedBox(
+                      fit: BoxFit.contain,
+                      child: SizedBox(
+                        width: _c!.value.size.width,
+                        height: _c!.value.size.height,
+                        child: VideoPlayer(_c!),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: left.clamp(0.0, maxX < 0 ? 0.0 : maxX),
+                    top: top.clamp(0.0, maxY < 0 ? 0.0 : maxY),
+                    child: GestureDetector(
+                      onPanUpdate: (d) {
+                        setState(() {
+                          if (maxX > 1) _cx = (_cx + 2 * d.delta.dx / maxX).clamp(-1.0, 1.0);
+                          if (maxY > 1) _cy = (_cy + 2 * d.delta.dy / maxY).clamp(-1.0, 1.0);
+                        });
+                      },
+                      child: Container(
+                        width: side,
+                        height: side,
+                        decoration: BoxDecoration(border: Border.all(color: T.red, width: 2.5)),
+                        child: const Align(
+                          alignment: Alignment.topRight,
+                          child: Padding(
+                            padding: EdgeInsets.all(6),
+                            child: Icon(Icons.open_with, color: T.red, size: 18),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-            Positioned(
-              left: left.clamp(0.0, maxX < 0 ? 0.0 : maxX),
-              top: top.clamp(0.0, maxY < 0 ? 0.0 : maxY),
-              child: GestureDetector(
-                onPanUpdate: (d) {
-                  setState(() {
-                    if (maxX > 1) _cx = (_cx + 2 * d.delta.dx / maxX).clamp(-1.0, 1.0);
-                    if (maxY > 1) _cy = (_cy + 2 * d.delta.dy / maxY).clamp(-1.0, 1.0);
-                  });
-                },
-                child: Container(
-                  width: side,
-                  height: side,
-                  decoration: BoxDecoration(border: Border.all(color: T.red, width: 2.5)),
-                  child: const Align(
-                    alignment: Alignment.topRight,
-                    child: Padding(
-                      padding: EdgeInsets.all(6),
-                      child: Icon(Icons.open_with, color: T.red, size: 18),
+          ),
+          _livePreview(dw, dh, left, top, side),
+        ],
+      );
+    });
+  }
+
+  Widget _livePreview(double dw, double dh, double left, double top, double side) {
+    const p = 108.0;
+    final k = side <= 0 ? 1.0 : p / side;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
+      color: T.ink,
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: SizedBox(
+              width: p,
+              height: p,
+              child: CustomPaint(
+                painter: _CheckerPainter(),
+                child: ClipRect(
+                  child: Transform.scale(
+                    scale: k,
+                    alignment: Alignment.topLeft,
+                    child: Transform.translate(
+                      offset: Offset(-left, -top),
+                      child: SizedBox(
+                        width: dw,
+                        height: dh,
+                        child: FittedBox(
+                          fit: BoxFit.contain,
+                          child: SizedBox(
+                            width: _c!.value.size.width,
+                            height: _c!.value.size.height,
+                            child: VideoPlayer(_c!),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ],
-        ),
-      );
-    });
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('معاينة الستيكر',
+                    style: TextStyle(color: T.beige, fontWeight: FontWeight.w800, fontSize: 15)),
+                const SizedBox(height: 4),
+                Text('٥١٢×٥١٢ · ${(_durationMs / 1000).toStringAsFixed(1)} ث · $_frames إطار',
+                    style: T.onDarkSmall),
+                const SizedBox(height: 2),
+                Row(children: [
+                  Icon(_hasAudio ? Icons.volume_up : Icons.volume_off,
+                      size: 14, color: _hasAudio ? T.beige : T.red),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(_hasAudio ? 'فيه صوت' : 'صامت (مفيش صوت في الفيديو)',
+                        style: T.onDarkSmall),
+                  ),
+                ]),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _sheet() {
@@ -208,7 +305,7 @@ class _EditorScreenState extends State<EditorScreen> {
         color: T.beige,
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -228,24 +325,16 @@ class _EditorScreenState extends State<EditorScreen> {
                 _startMs = s;
                 _endMs = e.clamp(0, maxEnd);
               });
+              final pos = _c!.value.position.inMilliseconds.toDouble();
+              if (pos < _startMs || pos > _endMs) {
+                _c!.seekTo(Duration(milliseconds: _startMs.round()));
+              }
             },
           ),
           Row(children: [
-            const Expanded(child: Text('حجم المربع', style: T.h2)),
-            Expanded(
-              child: Slider(
-                value: _cropSize,
-                min: 0.35,
-                max: 1,
-                onChanged: (v) => setState(() => _cropSize = v),
-              ),
-            ),
-          ]),
-          const SizedBox(height: 6),
-          Row(children: [
             Expanded(
               child: SoftButton(
-                _muted ? 'الصوت مقفول' : 'معاينة بالصوت',
+                _muted ? 'الصوت مقفول' : 'اسمع الصوت',
                 icon: _muted ? Icons.volume_off : Icons.volume_up,
                 onTap: () {
                   setState(() => _muted = !_muted);
@@ -270,11 +359,51 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
             ),
           ]),
-          const SizedBox(height: 12),
+          InkWell(
+            onTap: () => setState(() => _advanced = !_advanced),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(children: [
+                Icon(_advanced ? Icons.expand_less : Icons.expand_more, size: 18, color: T.muted),
+                const SizedBox(width: 4),
+                const Text('متقدم', style: T.small),
+              ]),
+            ),
+          ),
+          if (_advanced)
+            Row(children: [
+              const Expanded(child: Text('حجم المربع', style: T.h2)),
+              Expanded(
+                child: Slider(
+                  value: _cropSize,
+                  min: 0.35,
+                  max: 1,
+                  onChanged: (v) => setState(() => _cropSize = v),
+                ),
+              ),
+            ]),
+          const SizedBox(height: 8),
           RedButton(_busy ? (_progress.isEmpty ? 'بنشتغل' : _progress) : 'التالي',
               busy: _busy, onTap: _busy ? null : _generate),
         ],
       ),
     );
   }
+}
+
+class _CheckerPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final a = Paint()..color = const Color(0xFF2A211E);
+    final b = Paint()..color = const Color(0xFF3A2E29);
+    const cell = 10.0;
+    for (var y = 0; y * cell < size.height; y++) {
+      for (var x = 0; x * cell < size.width; x++) {
+        canvas.drawRect(Rect.fromLTWH(x * cell, y * cell, cell, cell), (x + y) % 2 == 0 ? a : b);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
