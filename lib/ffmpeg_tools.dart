@@ -1,0 +1,132 @@
+import 'dart:io';
+
+import 'package:ffmpeg_kit_flutter_new_full/ffmpeg_kit.dart';
+import 'package:ffmpeg_kit_flutter_new_full/ffprobe_kit.dart';
+import 'package:ffmpeg_kit_flutter_new_full/return_code.dart';
+
+/// كل أرقام واتساب هنا مأخوذة من مستنداتهم الرسمية.
+class Wa {
+  static const stickerMaxBytes = 500 * 1024; // WebP متحرك
+  static const soundMaxBytes = 256 * 1024; // opus
+  static const maxSeconds = 10;
+  static const minStickers = 3;
+  static const maxStickers = 30;
+  static const traySize = 96;
+  static const stickerSize = 512;
+}
+
+class MediaInfo {
+  MediaInfo(this.durationMs, this.width, this.height);
+  final int durationMs;
+  final int width;
+  final int height;
+}
+
+class FfmpegTools {
+  static Future<MediaInfo?> probe(String path) async {
+    final s = await FFprobeKit.getMediaInformation(path);
+    final info = s.getMediaInformation();
+    if (info == null) return null;
+    final d = double.tryParse(info.getDuration() ?? '0') ?? 0;
+    int w = 0, h = 0;
+    for (final st in info.getStreams()) {
+      final type = st.getType();
+      if (type == 'video') {
+        w = int.tryParse(st.getWidth()?.toString() ?? '0') ?? 0;
+        h = int.tryParse(st.getHeight()?.toString() ?? '0') ?? 0;
+        break;
+      }
+    }
+    return MediaInfo((d * 1000).round(), w, h);
+  }
+
+  /// صورة معاينة للإطار عند زمن معين.
+  static Future<String?> frame(String input, int atMs, String outPath) async {
+    final cmd = '-y -ss ${(atMs / 1000).toStringAsFixed(3)} -i "$input" '
+        '-frames:v 1 -vf scale=720:-2 "$outPath"';
+    final s = await FFmpegKit.execute(cmd);
+    final rc = await s.getReturnCode();
+    return ReturnCode.isSuccess(rc) ? outPath : null;
+  }
+
+  /// ستيكر متحرك ٥١٢×٥١٢ WebP، ونحاول نفضل تحت ٥٠٠ ك.ب بتقليل الجودة ثم الإطارات.
+  static Future<String?> buildSticker({
+    required String input,
+    required int startMs,
+    required int durationMs,
+    required double cropX,
+    required double cropY,
+    required double cropSize,
+    required int srcWidth,
+    required int srcHeight,
+    required String outPath,
+    void Function(String msg)? onLog,
+  }) async {
+    final side = (cropSize * (srcWidth < srcHeight ? srcWidth : srcHeight)).round();
+    final x = (cropX * srcWidth).round().clamp(0, srcWidth - side);
+    final y = (cropY * srcHeight).round().clamp(0, srcHeight - side);
+    final secs = (durationMs / 1000).toStringAsFixed(3);
+    final start = (startMs / 1000).toStringAsFixed(3);
+
+    for (final attempt in const [
+      [60, 15],
+      [45, 15],
+      [35, 12],
+      [25, 10],
+    ]) {
+      final q = attempt[0], fps = attempt[1];
+      onLog?.call('بنجرّب جودة $q و$fps إطار/ث');
+      final cmd = '-y -ss $start -t $secs -i "$input" '
+          '-vf "crop=$side:$side:$x:$y,scale=${Wa.stickerSize}:${Wa.stickerSize}:flags=lanczos,fps=$fps" '
+          '-c:v libwebp_anim -lossless 0 -q:v $q -compression_level 4 -loop 0 -an "$outPath"';
+      final s = await FFmpegKit.execute(cmd);
+      final rc = await s.getReturnCode();
+      if (!ReturnCode.isSuccess(rc)) {
+        onLog?.call('الترميز فشل');
+        return null;
+      }
+      final f = File(outPath);
+      if (!f.existsSync()) return null;
+      if (f.lengthSync() <= Wa.stickerMaxBytes) return outPath;
+      onLog?.call('الحجم ${(f.lengthSync() / 1024).round()} ك.ب — بنقلّل');
+    }
+    return null;
+  }
+
+  /// صوت مونو ٤٨ك بصيغة opus، وبعد loudnorm بنملأ أي فراغات في التوقيتات.
+  static Future<String?> buildSound({
+    required String input,
+    required int startMs,
+    required int durationMs,
+    required String outPath,
+    void Function(String msg)? onLog,
+  }) async {
+    final secs = (durationMs / 1000).toStringAsFixed(3);
+    final start = (startMs / 1000).toStringAsFixed(3);
+    final cmd = '-y -ss $start -t $secs -i "$input" -vn '
+        '-ac 1 -ar 48000 -c:a libopus -b:a 32k '
+        '-af "loudnorm,aresample=48000:async=1:first_pts=0" '
+        '-map_metadata -1 "$outPath"';
+    final s = await FFmpegKit.execute(cmd);
+    final rc = await s.getReturnCode();
+    if (!ReturnCode.isSuccess(rc)) {
+      onLog?.call('توليد الصوت فشل');
+      return null;
+    }
+    final f = File(outPath);
+    if (!f.existsSync()) return null;
+    if (f.lengthSync() > Wa.soundMaxBytes) {
+      onLog?.call('الصوت أكبر من ٢٥٦ ك.ب');
+      return null;
+    }
+    return outPath;
+  }
+
+  /// أيقونة الحزمة ٩٦×٩٦ من أول ستيكر.
+  static Future<String?> trayIcon(String stickerPath, String outPath) async {
+    final cmd = '-y -i "$stickerPath" -frames:v 1 -vf scale=${Wa.traySize}:${Wa.traySize} "$outPath"';
+    final s = await FFmpegKit.execute(cmd);
+    final rc = await s.getReturnCode();
+    return ReturnCode.isSuccess(rc) ? outPath : null;
+  }
+}

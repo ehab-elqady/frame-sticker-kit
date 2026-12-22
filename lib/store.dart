@@ -1,0 +1,101 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:path_provider/path_provider.dart';
+
+import 'models.dart';
+
+/// تخزين محلي بسيط: ملف JSON + ملفات الستيكرات جنبه.
+class Store {
+  Store._();
+  static final Store i = Store._();
+
+  final List<Pack> packs = [];
+  late Directory root;
+  bool _ready = false;
+
+  Future<void> init() async {
+    if (_ready) return;
+    final docs = await getApplicationDocumentsDirectory();
+    root = Directory('${docs.path}/laqta');
+    if (!root.existsSync()) root.createSync(recursive: true);
+    final f = File('${root.path}/packs.json');
+    if (f.existsSync()) {
+      try {
+        final list = jsonDecode(f.readAsStringSync()) as List;
+        packs
+          ..clear()
+          ..addAll(list.map((e) => Pack.fromJson(e as Map<String, dynamic>)));
+      } catch (_) {
+        // ملف تالف: نبدأ فاضي بدل ما التطبيق يقع.
+      }
+    }
+    _ready = true;
+  }
+
+  Future<void> save() async {
+    final f = File('${root.path}/packs.json');
+    await f.writeAsString(jsonEncode(packs.map((p) => p.toJson()).toList()));
+  }
+
+  Directory packDir(Pack p) {
+    final d = Directory('${root.path}/${p.id}');
+    if (!d.existsSync()) d.createSync(recursive: true);
+    return d;
+  }
+
+  File stickerFile(Pack p, Sticker s) => File('${packDir(p).path}/${s.webp}');
+  File? soundFile(Pack p, Sticker s) =>
+      s.opus == null ? null : File('${packDir(p).path}/${s.opus!}');
+
+  Pack? byId(String id) {
+    for (final p in packs) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  /// معرّف ASCII ثابت ومستقل عن الاسم العربي.
+  String newPackId() {
+    const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+    final r = Random.secure();
+    return List.generate(16, (_) => chars[r.nextInt(chars.length)]).join();
+  }
+
+  String newStickerId() {
+    const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+    final r = Random.secure();
+    return List.generate(12, (_) => chars[r.nextInt(chars.length)]).join();
+  }
+
+  Future<Pack> createPack(String name) async {
+    final p = Pack(
+      id: newPackId(),
+      name: name,
+      createdAt: DateTime.now().millisecondsSinceEpoch,
+      updatedAt: DateTime.now().millisecondsSinceEpoch,
+    );
+    packs.add(p);
+    await save();
+    return p;
+  }
+
+  Future<void> touch(Pack p) async {
+    p.updatedAt = DateTime.now().millisecondsSinceEpoch;
+    await save();
+  }
+
+  /// أي تعديل على محتوى حزمة منشورة لازم يزوّد الإصدار عشان واتساب يعرف إن المحتوى اتغيّر.
+  Future<void> bumpVersion(Pack p) async {
+    p.imageDataVersion += 1;
+    await touch(p);
+  }
+
+  Future<void> deletePack(Pack p) async {
+    packs.remove(p);
+    final d = Directory('${root.path}/${p.id}');
+    if (d.existsSync()) d.deleteSync(recursive: true);
+    await save();
+  }
+}
