@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
 
+import '../crop.dart';
 import '../ffmpeg_tools.dart';
 import '../theme.dart';
 import 'preview_screen.dart';
@@ -77,6 +78,27 @@ class _EditorScreenState extends State<EditorScreen> {
     super.dispose();
   }
 
+  // هندسة المعاينة الحالية — نفس القيم بترسم المربع وبتتحول لمستطيل القص.
+  ({double dw, double dh, double left, double top, double side}) _geom(
+      double boxW, double boxH) {
+    final vw = (_info?.width ?? 1).toDouble(), vh = (_info?.height ?? 1).toDouble();
+    final scale = (boxW / vw).clamp(0.0, boxH / vh);
+    final dw = vw * scale, dh = vh * scale;
+    final side = _cropSize * (dw < dh ? dw : dh);
+    final maxX = dw - side, maxY = dh - side;
+    final left = (maxX / 2) * (1 + _cx);
+    final top = (maxY / 2) * (1 + _cy);
+    return (dw: dw, dh: dh, left: left, top: top, side: side);
+  }
+
+  CropRect _cropFor(double boxW, double boxH) {
+    final g = _geom(boxW, boxH);
+    return CropRect.fromDisplay(
+        left: g.left, top: g.top, side: g.side, displayWidth: g.dw, displayHeight: g.dh);
+  }
+
+  Size _lastStage = const Size(1, 1);
+
   int get _durationMs => (_endMs - _startMs).round();
   int get _frames => ((_durationMs / 1000) * _fps).round().clamp(1, 100000);
 
@@ -95,9 +117,7 @@ class _EditorScreenState extends State<EditorScreen> {
       input: widget.videoPath,
       startMs: _startMs.round(),
       durationMs: _durationMs,
-      cropX: _cx,
-      cropY: _cy,
-      cropSize: _cropSize,
+      crop: _cropFor(_lastStage.width, _lastStage.height),
       srcWidth: _info!.width,
       srcHeight: _info!.height,
       outPath: webp,
@@ -167,13 +187,10 @@ class _EditorScreenState extends State<EditorScreen> {
 
   Widget _stage() {
     return LayoutBuilder(builder: (ctx, box) {
-      final vw = (_info?.width ?? 1).toDouble(), vh = (_info?.height ?? 1).toDouble();
-      final scale = (box.maxWidth / vw).clamp(0.0, box.maxHeight / vh);
-      final dw = vw * scale, dh = vh * scale;
-      final side = _cropSize * (dw < dh ? dw : dh);
-      final maxX = dw - side, maxY = dh - side;
-      final left = (maxX / 2) * (1 + _cx);
-      final top = (maxY / 2) * (1 + _cy);
+      final g = _geom(box.maxWidth, box.maxHeight);
+      _lastStage = Size(box.maxWidth, box.maxHeight);
+      final maxX = g.dw - g.side, maxY = g.dh - g.side;
+      final left = g.left, top = g.top, side = g.side;
 
       return Column(
         children: [
@@ -183,8 +200,8 @@ class _EditorScreenState extends State<EditorScreen> {
                 alignment: Alignment.center,
                 children: [
                   SizedBox(
-                    width: dw,
-                    height: dh,
+                    width: g.dw,
+                    height: g.dh,
                     child: FittedBox(
                       fit: BoxFit.contain,
                       child: SizedBox(
@@ -222,7 +239,7 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
             ),
           ),
-          _livePreview(dw, dh, left, top, side),
+          _livePreview(g.dw, g.dh, left, top, side),
         ],
       );
     });

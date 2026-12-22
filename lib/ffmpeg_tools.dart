@@ -4,6 +4,8 @@ import 'package:ffmpeg_kit_flutter_new_full/ffmpeg_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_full/ffprobe_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_full/return_code.dart';
 
+import 'crop.dart';
+
 /// كل أرقام واتساب هنا مأخوذة من مستنداتهم الرسمية.
 class Wa {
   static const stickerMaxBytes = 500 * 1024; // WebP متحرك
@@ -54,17 +56,14 @@ class FfmpegTools {
     required String input,
     required int startMs,
     required int durationMs,
-    required double cropX,
-    required double cropY,
-    required double cropSize,
+    required CropRect crop,
     required int srcWidth,
     required int srcHeight,
     required String outPath,
     void Function(String msg)? onLog,
   }) async {
-    final side = (cropSize * (srcWidth < srcHeight ? srcWidth : srcHeight)).round();
-    final x = (cropX * srcWidth).round().clamp(0, srcWidth - side);
-    final y = (cropY * srcHeight).round().clamp(0, srcHeight - side);
+    final r = crop.toPixels(srcWidth, srcHeight);
+    onLog?.call('قص ${r.w}x${r.h} من (${r.x},${r.y})');
     final secs = (durationMs / 1000).toStringAsFixed(3);
     final start = (startMs / 1000).toStringAsFixed(3);
 
@@ -77,7 +76,7 @@ class FfmpegTools {
       final q = attempt[0], fps = attempt[1];
       onLog?.call('بنجرّب جودة $q و$fps إطار/ث');
       final cmd = '-y -ss $start -t $secs -i "$input" '
-          '-vf "crop=$side:$side:$x:$y,scale=${Wa.stickerSize}:${Wa.stickerSize}:flags=lanczos,fps=$fps" '
+          '-vf "crop=${r.w}:${r.h}:${r.x}:${r.y},scale=${Wa.stickerSize}:${Wa.stickerSize}:flags=lanczos,setsar=1,fps=$fps" '
           '-c:v libwebp_anim -lossless 0 -q:v $q -compression_level 4 -loop 0 -an "$outPath"';
       final s = await FFmpegKit.execute(cmd);
       final rc = await s.getReturnCode();
