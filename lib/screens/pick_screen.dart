@@ -14,12 +14,16 @@ class PickScreen extends StatefulWidget {
 
 class _PickScreenState extends State<PickScreen> {
   final _link = TextEditingController();
+  final _direct = TextEditingController();
   bool _busy = false;
-  String? _error;
+  String _step = '';
+  List<String> _reasons = const [];
+  bool _showDirect = false;
 
   @override
   void dispose() {
     _link.dispose();
+    _direct.dispose();
     super.dispose();
   }
 
@@ -30,25 +34,51 @@ class _PickScreenState extends State<PickScreen> {
   }
 
   Future<void> _fromDevice() async {
-    setState(() => _error = null);
+    setState(() {
+      _reasons = const [];
+      _step = '';
+    });
     final f = await FilePicker.pickFile(type: FileType.video);
     final p = f?.path;
     if (p != null) await _open(p);
   }
 
-  Future<void> _fromLink() async {
-    final url = _link.text.trim();
-    if (url.isEmpty) return;
+  Future<void> _grab(String raw) async {
+    if (raw.trim().isEmpty) return;
     setState(() {
       _busy = true;
-      _error = null;
+      _reasons = const [];
+      _step = 'بندوّر على الفيديو';
     });
-    final tmp = await getTemporaryDirectory();
-    final path = await Facebook.resolve(url, tmp);
+    final res = await Facebook.resolve(raw);
     if (!mounted) return;
-    setState(() => _busy = false);
+    if (!res.ok) {
+      setState(() {
+        _busy = false;
+        _step = '';
+        _reasons = res.reasons;
+        _showDirect = true;
+      });
+      return;
+    }
+    setState(() => _step = 'بننزّل الفيديو (${res.attempt})');
+    final tmp = await getTemporaryDirectory();
+    final path = await Facebook.download(res.url!, tmp, onProgress: (got, total) {
+      if (!mounted) return;
+      setState(() => _step = total == null
+          ? 'بننزّل ${(got / 1048576).toStringAsFixed(1)} م.ب'
+          : 'بننزّل ${(got * 100 / total).toStringAsFixed(0)}٪');
+    });
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _step = '';
+    });
     if (path == null) {
-      setState(() => _error = 'الرابط مش متاح');
+      setState(() {
+        _reasons = ['الرابط اتلقى لكن التنزيل نفسه فشل (ممكن يكون مقفول على منطقتك)'];
+        _showDirect = true;
+      });
       return;
     }
     await _open(path);
@@ -58,61 +88,76 @@ class _PickScreenState extends State<PickScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(backgroundColor: T.ink, elevation: 0, title: const Text('فيديو جديد')),
-      body: Column(
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
         children: [
-          Expanded(
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (_error != null) ...[
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: T.beige,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: T.red, width: 2),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text('الرابط مش متاح', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: T.red)),
-                            const SizedBox(height: 6),
-                            Text('فيسبوك مش بيسمح بسحب الفيديو من اللينك ده. اختار الفيديو من جهازك وهنكمّل بنفس الخطوات.',
-                                style: T.body),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                    ],
-                    TextField(
-                      controller: _link,
-                      textDirection: TextDirection.ltr,
-                      style: const TextStyle(color: T.beige),
-                      decoration: InputDecoration(
-                        labelText: 'لينك الفيديو',
-                        labelStyle: T.onDarkSmall,
-                        hintText: 'https://www.facebook.com/...',
-                        hintStyle: const TextStyle(color: Color(0xFF6B564B)),
-                        filled: true,
-                        fillColor: T.ink2,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    RedButton('هات الفيديو من اللينك', onTap: _busy ? null : _fromLink, busy: _busy),
-                    const SizedBox(height: 12),
-                    SoftButton('اختار فيديو من الجهاز', icon: Icons.folder_open, dark: true, onTap: _busy ? null : _fromDevice),
-                    const SizedBox(height: 18),
-                    const Text('أسرع وأضمن مسار: الفيديو من جهازك.', style: T.onDarkSmall, textAlign: TextAlign.center),
-                  ],
-                ),
+          if (_reasons.isNotEmpty) ...[
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: T.beige,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: T.red, width: 2),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('الرابط مش متاح', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: T.red)),
+                  const SizedBox(height: 8),
+                  Text('جرّبنا ${_reasons.length} طريقة وكلها فشلت. ده اللي رجع فعلًا:', style: T.body),
+                  const SizedBox(height: 8),
+                  ..._reasons.map((r) => Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Text('• $r',
+                            textDirection: TextDirection.ltr,
+                            style: const TextStyle(fontSize: 12, height: 1.35, color: T.muted)),
+                      )),
+                ],
               ),
             ),
+            const SizedBox(height: 16),
+          ],
+          TextField(
+            controller: _link,
+            textDirection: TextDirection.ltr,
+            style: const TextStyle(color: T.beige),
+            decoration: InputDecoration(
+              labelText: 'لينك الفيديو',
+              labelStyle: T.onDarkSmall,
+              hintText: 'https://www.facebook.com/watch/?v=...',
+              hintStyle: const TextStyle(color: Color(0xFF6B564B)),
+              filled: true,
+              fillColor: T.ink2,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+            ),
           ),
+          const SizedBox(height: 12),
+          RedButton(_busy ? (_step.isEmpty ? 'بنشتغل' : _step) : 'هات الفيديو من اللينك',
+              busy: _busy, onTap: _busy ? null : () => _grab(_link.text)),
+          const SizedBox(height: 10),
+          SoftButton('اختار فيديو من الجهاز',
+              icon: Icons.folder_open, dark: true, onTap: _busy ? null : _fromDevice),
+          if (_showDirect) ...[
+            const SizedBox(height: 22),
+            const Text('أو الصق رابط mp4 مباشر', style: T.onDark),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _direct,
+              textDirection: TextDirection.ltr,
+              style: const TextStyle(color: T.beige),
+              decoration: InputDecoration(
+                hintText: 'https://...fbcdn.net/....mp4',
+                hintStyle: const TextStyle(color: Color(0xFF6B564B)),
+                filled: true,
+                fillColor: T.ink2,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+              ),
+            ),
+            const SizedBox(height: 10),
+            SoftButton('نزّل الرابط المباشر', dark: true, onTap: _busy ? null : () => _grab(_direct.text)),
+          ],
+          const SizedBox(height: 18),
+          const Text('أسرع وأضمن مسار دايمًا: الفيديو من جهازك.', style: T.onDarkSmall, textAlign: TextAlign.center),
         ],
       ),
     );
