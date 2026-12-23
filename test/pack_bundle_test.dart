@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:laqta/models.dart';
 import 'package:laqta/pack_bundle.dart';
 import 'package:laqta/pack_share.dart';
+import 'package:laqta/store.dart';
 
 /// بند ٥ — ١/٣: صيغة ملف الحزمة اللي بتتشارك.
 /// الأمان هنا أهم من الخاصية: كل حزمة جاية من بره بيانات غير موثوقة.
@@ -181,5 +182,61 @@ void main() {
     expect(PackShare.fileNameFor('a/b:c*?'), 'a b c.laqta');
     expect(PackShare.fileNameFor('   '), 'حزمة.laqta');
     expect(PackShare.fileNameFor('حزمة\nجديدة'), 'حزمة جديدة.laqta');
+  });
+
+  group('الاستيراد في المتجر', () {
+    setUp(() async {
+      Store.i.rootOverride = '${tmp.path}/store';
+      Store.i.resetForTests();
+      await Store.i.init();
+    });
+
+    test('حزمة واردة بتتحول حزمة جديدة بملفاتها', () async {
+      final p = makePack();
+      final out = PackBundle.write(p, packDir(), '${tmp.path}/in.laqta');
+
+      final imported = await Store.i.importBundle(out.path);
+      expect(imported.name, 'حزمتي');
+      expect(imported.stickers.length, 2);
+      expect(Store.i.packs.length, 1);
+      final dir = Store.i.packDir(imported);
+      for (final s in imported.stickers) {
+        expect(File('${dir.path}/${s.webp}').existsSync(), isTrue,
+            reason: 'صورة ${s.id} اتكتبت');
+      }
+      expect(File('${dir.path}/a.opus').existsSync(), isTrue);
+      expect(imported.imageDataVersion, greaterThan(1));
+    });
+
+    test('اسم متعارض ⇒ حزمة تانية باسم (2) والأصل زي ما هو', () async {
+      final p = makePack();
+      final out = PackBundle.write(p, packDir(), '${tmp.path}/in2.laqta');
+      final first = await Store.i.importBundle(out.path);
+      final second = await Store.i.importBundle(out.path);
+      expect(first.name, 'حزمتي');
+      expect(second.name, 'حزمتي (2)');
+      expect(Store.i.packs.length, 2);
+      expect(Store.i.packs.first.stickers.length, 2, reason: 'الأولى زي ما هي');
+    });
+
+    test('ملف خبيث ⇒ استثناء ومفيش حزمة جديدة', () async {
+      final files = goodManifest();
+      files['../evil.webp'] = List.filled(10, 1);
+      final f = buildZip('bad.laqta', files);
+      await expectLater(
+        Store.i.importBundle(f.path),
+        throwsA(isA<BundleError>()),
+      );
+      expect(Store.i.packs, isEmpty, reason: 'مفيش نص حزمة اتعملت');
+    });
+
+    test('ملف مش حزمة ⇒ استثناء ومفيش حزمة جديدة', () async {
+      final f = File('${tmp.path}/junk.laqta')..writeAsStringSync('مش حزمة');
+      await expectLater(
+        Store.i.importBundle(f.path),
+        throwsA(isA<BundleError>()),
+      );
+      expect(Store.i.packs, isEmpty);
+    });
   });
 }

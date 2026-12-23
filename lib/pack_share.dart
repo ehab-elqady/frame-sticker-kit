@@ -25,8 +25,10 @@ class PackShare {
     final tmp = await getTemporaryDirectory();
     final out = '${tmp.path}/${fileNameFor(pack.name)}';
     final file = PackBundle.write(pack, Store.i.packDir(pack), out);
+    // النوع اللي بيتشارك بيه zip: بيعدّي على بلوتوث/Quick Share، والاستيراد عند
+    // المستقبِل بيقرا الملف نفسه. النوع المخصص لسه مسجّل في المانيفست للمشاركة المباشرة.
     await SharePlus.instance.share(ShareParams(
-      files: [XFile(file.path, mimeType: PackBundle.mimeType)],
+      files: [XFile(file.path, mimeType: 'application/zip')],
       title: 'مشاركة حزمة «${pack.name}»',
       text: 'حزمة «${pack.name}» من لقطة — افتحها بتطبيق لقطة عشان تضاف.',
     ));

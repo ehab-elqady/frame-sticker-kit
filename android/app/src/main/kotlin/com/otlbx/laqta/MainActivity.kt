@@ -99,10 +99,32 @@ class MainActivity : FlutterActivity() {
         handleShareIntent(intent)
     }
 
-    /// مشاركة واردة من تطبيق تاني: نص فيه رابط، أو ملف فيديو.
+    /// مشاركة واردة من تطبيق تاني: نص فيه رابط، ملف فيديو، أو حزمة لقطة (ملف .laqta).
     private fun handleShareIntent(intent: Intent?) {
-        if (intent == null || intent.action != Intent.ACTION_SEND) return
+        if (intent == null) return
+        // فتح ملف .laqta من مدير ملفات أو من شير شيت (ACTION_VIEW).
+        if (intent.action == Intent.ACTION_VIEW) {
+            val uri: android.net.Uri? = intent.data
+            if (uri != null) {
+                val path = copyToCache(uri, "pack")
+                if (path != null) {
+                    emitShare(mapOf("type" to "pack", "path" to path))
+                }
+            }
+            return
+        }
+        if (intent.action != Intent.ACTION_SEND) return
         val type = intent.type ?: ""
+        // حزمة لقطة: نوعنا المخصص، أو zip/أي ملف اسمه .laqta.
+        val streamUri: android.net.Uri? = intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        val looksLikePack = type == PACK_MIME || (streamUri != null && isPackUri(streamUri))
+        if (looksLikePack && streamUri != null) {
+            val path = copyToCache(streamUri, "pack")
+            if (path != null) {
+                emitShare(mapOf("type" to "pack", "path" to path))
+                return
+            }
+        }
         val data: Map<String, String> = if (type.startsWith("video/")) {
             val uri: android.net.Uri? = intent.getParcelableExtra(Intent.EXTRA_STREAM)
             val path = uri?.let { copyToCache(it) } ?: ""
@@ -110,13 +132,34 @@ class MainActivity : FlutterActivity() {
         } else {
             mapOf("type" to "text", "text" to (intent.getStringExtra(Intent.EXTRA_TEXT) ?: ""))
         }
+        emitShare(data)
+    }
+
+    private fun emitShare(data: Map<String, String>) {
         val ch = shareChannel
         if (ch == null) pendingShare = data else ch.invokeMethod("shared", data)
     }
 
-    private fun copyToCache(uri: android.net.Uri): String? {
+    /** الملف ده حزمة لقطة؟ بالاسم (.laqta) أو بالنوع المخصص. */
+    private fun isPackUri(uri: android.net.Uri): Boolean {
+        val name = queryDisplayName(uri) ?: uri.lastPathSegment ?: ""
+        return name.endsWith(PACK_EXT, ignoreCase = true) ||
+            contentResolver.getType(uri) == PACK_MIME
+    }
+
+    private fun queryDisplayName(uri: android.net.Uri): String? = try {
+        contentResolver.query(uri, null, null, null, null)?.use { c ->
+            val idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+            if (idx >= 0 && c.moveToFirst()) c.getString(idx) else null
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun copyToCache(uri: android.net.Uri, kind: String = "video"): String? {
         return try {
-            val name = "shared_${System.currentTimeMillis()}.mp4"
+            val ext = if (kind == "pack") PACK_EXT else ".mp4"
+            val name = "shared_${System.currentTimeMillis()}$ext"
             val out = java.io.File(cacheDir, name)
             contentResolver.openInputStream(uri)?.use { input ->
                 out.outputStream().use { output -> input.copyTo(output) }
@@ -164,5 +207,7 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val ADD_PACK = 200
+        private const val PACK_MIME = "application/x-laqta-pack"
+        private const val PACK_EXT = ".laqta"
     }
 }

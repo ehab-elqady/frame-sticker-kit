@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:path_provider/path_provider.dart';
 
 import 'models.dart';
+import 'pack_bundle.dart';
 
 /// تخزين محلي بسيط: ملف JSON + ملفات الستيكرات جنبه.
 class Store {
@@ -101,6 +102,30 @@ class Store {
     packs.add(p);
     await save();
     return p;
+  }
+
+  /// استيراد حزمة جاية من بره (ملف `.laqta`).
+  /// الفك بيتحقق من كل حاجة الأول ([PackBundle.read])؛ مفيش أي كتابة قبل ما الملف يعدّي.
+  /// الاسم المتعارض بيبقى نسخة تانية «(٢)» — مفيش استبدال لحزمة موجودة.
+  Future<Pack> importBundle(String path) async {
+    final contents = PackBundle.read(path);
+    final name = PackBundle.uniqueName(contents.pack.name, packs.map((p) => p.name));
+    final pack = await createPack(name);
+    final dir = packDir(pack);
+    for (final s in contents.pack.stickers) {
+      final img = contents.files[s.webp];
+      if (img == null) continue;
+      File('${dir.path}/${s.webp}').writeAsBytesSync(img);
+      if (s.opus != null) {
+        final snd = contents.files[s.opus!];
+        if (snd != null) File('${dir.path}/${s.opus!}').writeAsBytesSync(snd);
+      }
+      pack.stickers.add(s);
+    }
+    final tray = contents.files['tray.webp'];
+    if (tray != null) File('${dir.path}/tray.webp').writeAsBytesSync(tray);
+    await bumpVersion(pack);
+    return pack;
   }
 
   Future<void> touch(Pack p) async {

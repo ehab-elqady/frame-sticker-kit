@@ -7,6 +7,7 @@ import '../theme.dart';
 import 'pack_screen.dart';
 import 'editor_screen.dart';
 import 'download_log_screen.dart';
+import 'import_screen.dart';
 import 'logs_screen.dart';
 import '../i18n.dart';
 import 'settings_screen.dart';
@@ -40,6 +41,21 @@ class _HomeScreenState extends State<HomeScreen> {
     if (data == null || !mounted) return;
     ShareIntent.latest.value = null;
     final type = data['type'] ?? '';
+    // حزمة لقطة واردة: بنقراها ونعرضها للمستخدم قبل ما تتضاف.
+    if (type == 'pack' && (data['path'] ?? '').isNotEmpty) {
+      await Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => ImportScreen(
+                path: data['path']!,
+                onImported: (pack) {
+                  Navigator.of(context).pop();
+                  _refresh();
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                      content: Text('اتضافت حزمة «${pack.name}» — ${pack.count} ستيكر.')));
+                },
+              )));
+      _refresh();
+      return;
+    }
     if (type == 'video' && (data['path'] ?? '').isNotEmpty) {
       await Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => EditorScreen(videoPath: data['path']!)));
