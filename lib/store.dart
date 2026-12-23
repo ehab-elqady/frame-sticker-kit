@@ -156,6 +156,34 @@ class Store {
     return copy;
   }
 
+  /// نسخة جديدة من ستيكر موجود بصورتها الجديدة (بعد ما النص يترسم عليها).
+  /// الأصل **ما بيتلمسش**: النسخة بتاخد معرّف جديد وملف جديد، والصوت بيتنسخ معاها.
+  Future<Sticker?> copyStickerWithImage(Pack p, Sticker s, String newWebpPath) async {
+    final src = File(newWebpPath);
+    if (!src.existsSync()) return null;
+    final dir = packDir(p);
+    final id = newStickerId();
+    src.copySync('${dir.path}/$id.webp');
+    String? opus;
+    final oldSound = soundFile(p, s);
+    if (oldSound != null && oldSound.existsSync()) {
+      oldSound.copySync('${dir.path}/$id.opus');
+      opus = '$id.opus';
+    }
+    final copy = Sticker(
+      id: id,
+      webp: '$id.webp',
+      opus: opus,
+      emojis: List<String>.from(s.emojis),
+      durationMs: s.durationMs,
+      description: s.description,
+      rights: s.rights,
+    );
+    p.stickers.add(copy);
+    await bumpVersion(p);
+    return copy;
+  }
+
   /// بيحط صوت جاهز (opus) على ستيكر موجود. بيرجع false لو الملف مش موجود.
   Future<bool> setStickerSound(Pack p, Sticker s, String opusPath) async {
     final src = File(opusPath);

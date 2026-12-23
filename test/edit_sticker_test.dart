@@ -92,4 +92,36 @@ void main() {
     expect(p.imageDataVersion, before);
   });
 
+
+  test('نسخة بصورة جديدة (النص): الأصل ما بيتلمسش والصوت بيتنسخ', () async {
+    final (p, s) = await makePack();
+    final before = p.imageDataVersion;
+    final newImg = File('${tmp.path}/with_text.webp')
+      ..writeAsBytesSync(List.filled(48, 5));
+
+    final copy = await Store.i.copyStickerWithImage(p, s, newImg.path);
+    expect(copy, isNotNull);
+    expect(copy!.id, isNot(s.id));
+    expect(copy.opus, '${copy.id}.opus', reason: 'الصوت اتنقل للنسخة');
+    expect(copy.durationMs, 2400);
+    expect(copy.emojis, s.emojis);
+    expect(copy.description, 'ستيكر من فيديو');
+    expect(p.stickers.length, 2);
+    expect(p.imageDataVersion, before + 1);
+
+    final dir = Store.i.packDir(p);
+    // النسخة فيها الصورة الجديدة، والأصل زي ما هو.
+    expect(File('${dir.path}/${copy.webp}').readAsBytesSync().first, 5);
+    expect(File('${dir.path}/${s.webp}').readAsBytesSync().first, 7);
+    expect(File('${dir.path}/${copy.id}.opus').existsSync(), isTrue);
+  });
+
+  test('نسخة بصورة جديدة: الصورة مش موجودة ⇒ مفيش نسخة', () async {
+    final (p, s) = await makePack();
+    final before = p.imageDataVersion;
+    final copy = await Store.i.copyStickerWithImage(p, s, '${tmp.path}/missing.webp');
+    expect(copy, isNull);
+    expect(p.stickers.length, 1);
+    expect(p.imageDataVersion, before);
+  });
 }
