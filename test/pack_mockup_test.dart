@@ -23,7 +23,6 @@ Future<void> _fonts() async {
 
 ThemeData _theme(Brightness b) {
   final base = buildTheme(b);
-  const fam = TextStyle(fontFamily: 'NotoArabic', fontFamilyFallback: ['DejaVuSans']);
   return base.copyWith(
     textTheme: base.textTheme.apply(fontFamily: 'NotoArabic', fontFamilyFallback: ['DejaVuSans']),
   );
