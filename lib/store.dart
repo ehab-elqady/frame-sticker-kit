@@ -108,6 +108,27 @@ class Store {
     await touch(p);
   }
 
+  /// المثبّت الأول، وباقي العناصر بترتيب المستخدم زي ما هو — التثبيت بيقدّم بس.
+  List<Pack> get packsOrdered => [
+        ...packs.where((p) => p.pinned),
+        ...packs.where((p) => !p.pinned),
+      ];
+
+  List<Sticker> stickersOrdered(Pack p) => [
+        ...p.stickers.where((s) => s.pinned),
+        ...p.stickers.where((s) => !s.pinned),
+      ];
+
+  Future<void> setPackPinned(Pack p, bool v) async {
+    p.pinned = v;
+    await save(); // مش bumpVersion: التثبيت عرض محلي ومش بيغيّر محتوى الحزمة
+  }
+
+  Future<void> setStickerPinned(Pack pack, Sticker s, bool v) async {
+    s.pinned = v;
+    await save();
+  }
+
   Future<void> deletePack(Pack p) async {
     packs.remove(p);
     final d = Directory('${root.path}/${p.id}');

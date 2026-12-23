@@ -7,6 +7,7 @@ class Sticker {
     this.opus,
     this.emojis = const ['😀'],
     this.durationMs = 0,
+    this.pinned = false,
   });
 
   final String id;
@@ -18,6 +19,10 @@ class Sticker {
   String get emojiCsv => emojis.take(3).join(',');
   int durationMs;
 
+  /// مثبّت في أول قائمة الملصقات. عرض محلي بس: مش بيغيّر ترتيب التصدير
+  /// لواتساب ولا بيزوّد إصدار الحزمة (2026-12-23).
+  bool pinned;
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'webp': webp,
@@ -25,6 +30,7 @@ class Sticker {
         'emoji': emojiCsv,
         'emojis': emojis.take(3).toList(),
         'durationMs': durationMs,
+        'pinned': pinned,
       };
 
   factory Sticker.fromJson(Map<String, dynamic> j) => Sticker(
@@ -34,6 +40,8 @@ class Sticker {
         emojis: (j['emojis'] as List?)?.map((e) => e.toString()).toList() ??
             ((j['emoji'] as String?)?.split(',') ?? const ['😀']),
         durationMs: (j['durationMs'] as int?) ?? 0,
+        // ملفات قديمة مفيهاش المفتاح: بتتقرا كـ«مش مثبّت» ومش بنرميها.
+        pinned: (j['pinned'] as bool?) ?? false,
       );
 }
 
@@ -46,6 +54,7 @@ class Pack {
     this.imageDataVersion = 1,
     this.createdAt = 0,
     this.updatedAt = 0,
+    this.pinned = false,
     List<Sticker>? stickers,
   }) : stickers = stickers ?? <Sticker>[];
 
@@ -55,6 +64,9 @@ class Pack {
   int imageDataVersion;
   int createdAt;
   int updatedAt;
+
+  /// مثبّت في أول قائمة الحزم — عرض محلي بس.
+  bool pinned;
   final List<Sticker> stickers;
 
   int get count => stickers.length;
@@ -67,6 +79,7 @@ class Pack {
         'imageDataVersion': imageDataVersion,
         'createdAt': createdAt,
         'updatedAt': updatedAt,
+        'pinned': pinned,
         'stickers': stickers.map((s) => s.toJson()).toList(),
       };
 
@@ -77,6 +90,7 @@ class Pack {
         imageDataVersion: (j['imageDataVersion'] as int?) ?? 1,
         createdAt: (j['createdAt'] as int?) ?? 0,
         updatedAt: (j['updatedAt'] as int?) ?? 0,
+        pinned: (j['pinned'] as bool?) ?? false,
         stickers: ((j['stickers'] as List?) ?? const [])
             .map((e) => Sticker.fromJson(e as Map<String, dynamic>))
             .toList(),

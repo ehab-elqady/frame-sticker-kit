@@ -64,7 +64,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
-    final packs = Store.i.packs;
+    final packs = Store.i.packsOrdered;
     return Scaffold(
       appBar: AppBar(
         backgroundColor: p.bg,
@@ -189,6 +189,15 @@ class _PackTile extends StatelessWidget {
                         style: TextStyle(fontSize: 13, color: p.muted)),
                   ],
                 ),
+              ),
+              IconButton(
+                tooltip: pack.pinned ? 'شيل التثبيت' : 'ثبّت الحزمة في الأول',
+                icon: Icon(pack.pinned ? Icons.push_pin : Icons.push_pin_outlined,
+                    color: pack.pinned ? p.text : p.muted, size: 22),
+                onPressed: () async {
+                  await Store.i.setPackPinned(pack, !pack.pinned);
+                  onChanged();
+                },
               ),
               Icon(pack.canExport ? Icons.check_circle : Icons.error_outline,
                   color: pack.canExport ? p.text : p.accent, size: 22),

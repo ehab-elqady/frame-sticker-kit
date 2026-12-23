@@ -131,6 +131,7 @@ class _PackScreenState extends State<PackScreen> {
     final p = pack;
     if (p == null) return const Scaffold(body: Center(child: Text('الحزمة مش موجودة')));
     final selecting = _selected.isNotEmpty;
+    final ordered = Store.i.stickersOrdered(p);
     return Scaffold(
       appBar: AppBar(
         backgroundColor: T.ink,
@@ -163,9 +164,9 @@ class _PackScreenState extends State<PackScreen> {
               padding: const EdgeInsets.all(16),
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 3, mainAxisSpacing: 12, crossAxisSpacing: 12),
-              itemCount: p.stickers.length,
+              itemCount: ordered.length,
               itemBuilder: (_, i) {
-                final s = p.stickers[i];
+                final s = ordered[i];
                 final f = Store.i.stickerFile(p, s);
                 final sel = _selected.contains(s.id);
                 return GestureDetector(
@@ -187,6 +188,22 @@ class _PackScreenState extends State<PackScreen> {
                           Image.file(f, fit: BoxFit.cover)
                         else
                           const Icon(Icons.broken_image_outlined, color: T.beigeDeep),
+                        Align(
+                          alignment: Alignment.topRight,
+                          child: IconButton(
+                            visualDensity: VisualDensity.compact,
+                            tooltip: s.pinned ? 'شيل التثبيت' : 'ثبّت الملصق في الأول',
+                            icon: Icon(
+                              s.pinned ? Icons.push_pin : Icons.push_pin_outlined,
+                              size: 18,
+                              color: s.pinned ? T.red : Colors.white70,
+                            ),
+                            onPressed: () async {
+                              await Store.i.setStickerPinned(p, s, !s.pinned);
+                              if (mounted) setState(() {});
+                            },
+                          ),
+                        ),
                         if (sel)
                           const Align(
                             alignment: Alignment.topLeft,
