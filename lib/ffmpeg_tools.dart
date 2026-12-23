@@ -330,6 +330,73 @@ class FfmpegTools {
     return outPath;
   }
 
+  /// سقف حجم الأصل قبل ما نحاول نضيف نص: لو الستيكر أصلًا قريب من حد واتساب
+  /// مفيش مساحة معقولة للنص، فبنرفض بدل ما نطلّع ستيكر أتقل.
+  static const textCopyMaxSourceBytes = 350 * 1024;
+
+  /// أمر إضافة نص لستيكر موجود — دالة نقيّة عشان تتختبر من غير ffmpeg.
+  static String addTextArgs(String webpIn, String overlayPath, String outPath) =>
+      '-y -i "$webpIn" -loop 1 -i "$overlayPath" '
+      '-filter_complex "[0:v][1:v]overlay=0:0" '
+      '-c:v libwebp_anim -lossless 0 -q:v 75 -compression_level 4 -loop 0 -an "$outPath"';
+
+  /// أسباب رفض نسخة النص — كل واحد ليه رسالة للمستخدم.
+  static String? rejectionReason({
+    required int sourceBytes,
+    required bool encodeOk,
+    required int? resultBytes,
+    required bool timingSame,
+  }) {
+    if (sourceBytes > textCopyMaxSourceBytes) {
+      return 'الستيكر ده كبير أصلاً (${(sourceBytes / 1024).round()} ك.ب) — مفيش مساحة للنص.';
+    }
+    if (!encodeOk || resultBytes == null) return 'مقدرتش أضيف النص على الستيكر.';
+    if (resultBytes > Wa.stickerMaxBytes) {
+      return 'النسخة بالنص طلعت ${(resultBytes / 1024).round()} ك.ب — أكبر من حد واتساب (٥٠٠ ك.ب).';
+    }
+    if (!timingSame) return 'النسخة بالنص غيّرت مدة الستيكر — مرفوضة.';
+    return null; // مقبول
+  }
+
+  /// نسخة جديدة من ستيكر موجود عليها نص. الأصل مش بيتلمس، ومفيش تقليل جودة تلقائي:
+  /// أي شرط مش متحقق ⇒ null والنسخة مش بتتحفظ.
+  static Future<String?> addTextCopy({
+    required String webpIn,
+    required String overlayPath,
+    required String outPath,
+    void Function(String msg)? onLog,
+  }) async {
+    if (disabled) return null;
+    final src = File(webpIn);
+    if (!src.existsSync()) return null;
+    final before = await probe(webpIn);
+
+    final s = await FFmpegKit.execute(addTextArgs(webpIn, overlayPath, outPath));
+    final rc = await s.getReturnCode();
+    final out = File(outPath);
+    final resultBytes = out.existsSync() ? out.lengthSync() : null;
+
+    bool timingSame = true;
+    if (ReturnCode.isSuccess(rc) && out.existsSync() && before != null) {
+      final after = await probe(outPath);
+      // نفس المدة بفارق إطار واحد مقبول.
+      timingSame = after != null && (after.durationMs - before.durationMs).abs() <= 100;
+    }
+
+    final reason = rejectionReason(
+      sourceBytes: src.lengthSync(),
+      encodeOk: ReturnCode.isSuccess(rc),
+      resultBytes: resultBytes,
+      timingSame: timingSame,
+    );
+    if (reason != null) {
+      onLog?.call(reason);
+      if (out.existsSync()) out.deleteSync();
+      return null;
+    }
+    return outPath;
+  }
+
   /// أيقونة الحزمة ٩٦×٩٦ من أول ستيكر.
   static Future<String?> trayIcon(String stickerPath, String outPath) async {
     if (disabled) return null;
