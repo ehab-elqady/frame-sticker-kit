@@ -777,13 +777,13 @@ class EditorScreenState extends State<EditorScreen> {
               ),
               Text('${_t(_pos.inMilliseconds / 1000)} / ${_t(_duration.inMilliseconds / 1000)}',
                   textDirection: TextDirection.ltr,
-                  style: TextStyle(fontSize: 12, color: p.muted)),
+                  style: TextStyle(fontSize: 13, color: p.muted)),
               const Spacer(),
               if (_pos > _start + const Duration(milliseconds: 1))
                 TextButton(
                   key: const Key('seek-start'),
                   onPressed: () => _seekTo(_start),
-                  child: const Text('للبداية', style: TextStyle(fontSize: 12)),
+                  child: const Text('للبداية', style: TextStyle(fontSize: 13)),
                 ),
             ]),
             // شريط تنقل رفيع فوق التايم لاين: سحب المؤشر بيفتح اللحظة دي.
@@ -840,13 +840,13 @@ class EditorScreenState extends State<EditorScreen> {
               // اتجاه طبيعي (RTL) — الأرقام لاتينية والعبارة عربية، فمفيش قلب.
               Text(
                   '${tr('from_to')} ${_t(_start.inMilliseconds / 1000)} ${tr('to')} ${_t(_end.inMilliseconds / 1000)}',
-                  style: TextStyle(fontSize: 12, color: p.muted)),
+                  style: TextStyle(fontSize: 13, color: p.muted)),
               const Spacer(),
               if (over)
                 Text(tr('max_10'),
-                    style: const TextStyle(
-                        fontSize: 12,
-                        color: Color(0xFFE11D48),
+                    style: TextStyle(
+                        fontSize: 13,
+                        color: p.error,
                         fontWeight: FontWeight.w700)),
             ]),
             const SizedBox(height: 10),

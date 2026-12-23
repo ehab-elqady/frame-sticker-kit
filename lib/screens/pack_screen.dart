@@ -207,7 +207,7 @@ class _PackScreenState extends State<PackScreen> {
                                 borderRadius: BorderRadius.circular(999),
                               ),
                               child: Text(s.emojis.take(3).join(' '),
-                                  style: const TextStyle(fontSize: 12, color: Colors.white)),
+                                  style: const TextStyle(fontSize: 13, color: Colors.white)),
                             ),
                           ),
                       ],
@@ -265,7 +265,7 @@ class _PackScreenState extends State<PackScreen> {
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: T.ink)),
             const SizedBox(height: 4),
             Text('واتساب بيستخدمها عشان يلاقي الستيكر في البحث.',
-                style: TextStyle(fontSize: 12, color: T.muted)),
+                style: TextStyle(fontSize: 13, color: T.muted)),
             const SizedBox(height: 12),
             Wrap(spacing: 6, runSpacing: 6, children: [
               for (final e in _emojiChoices)

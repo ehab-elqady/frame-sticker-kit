@@ -85,7 +85,10 @@ class RedButton extends StatelessWidget {
         onPressed: enabled ? onTap : null,
         style: FilledButton.styleFrom(
           backgroundColor: T.ink,
-          disabledBackgroundColor: T.ink.withValues(alpha: 0.35),
+          // كان أبيض على ink@35% = 1.96 فوق خلفية فاتحة. دلوقتي خلفية صلبة
+          // ونص باهت مقروء: 6.10 في الفاتح.
+          disabledBackgroundColor: const Color(0xFFE5E7EB),
+          disabledForegroundColor: const Color(0xFF4B5563),
           foregroundColor: Colors.white,
           shape: const StadiumBorder(),
         ),
@@ -158,10 +161,23 @@ class Pal {
     required this.pill,
     required this.onPill,
     required this.accent,
+    required this.lineStrong,
+    required this.error,
+    required this.disabledText,
     required this.dark,
   });
 
   final Color bg, surface, surface2, text, muted, line, pill, onPill, accent;
+
+  /// حد وظيفي (حقل إدخال، زر، حدود بتحدد عنصر) — لازم ≥3:1 مع الخلفية.
+  /// [line] باقي للحدود الزخرفية والفواصل.
+  final Color lineStrong;
+
+  /// نص خطأ — يقرأ في الوضعين.
+  final Color error;
+
+  /// نص زر معطّل: مقروء لكن باهت.
+  final Color disabledText;
   final bool dark;
 
   static const light = Pal(
@@ -171,6 +187,9 @@ class Pal {
     text: Color(0xFF111214),
     muted: Color(0xFF6B7280),
     line: Color(0xFFE5E7EB),
+    lineStrong: Color(0xFF7C8288),
+    error: Color(0xFFB3261E),
+    disabledText: Color(0xFF4B5563),
     pill: Color(0xFF111214),
     onPill: Color(0xFFFFFFFF),
     accent: Color(0xFFFFD84D),
@@ -184,6 +203,9 @@ class Pal {
     text: Color(0xFFF7F7F8),
     muted: Color(0xFF9BA1A9),
     line: Color(0xFF26292E),
+    lineStrong: Color(0xFF767C82),
+    error: Color(0xFFFF8A80),
+    disabledText: Color(0xFFA9AFB6),
     pill: Color(0xFFF7F7F8),
     onPill: Color(0xFF0E0F11),
     accent: Color(0xFFFFD84D),
@@ -208,7 +230,10 @@ ThemeData buildTheme(Brightness b) {
       surface: p.surface,
       onSurface: p.text,
     ),
-    textTheme: base.textTheme.apply(bodyColor: p.text, displayColor: p.text),
+    // الخط العربي للتطبيق كله. قبل كده Cairo كان مسجّل في pubspec وبيستخدم في
+    // رسم الستيكر بس، فكل نص واجهة كان بيترسم بخط النظام (2026-12-23).
+    textTheme: base.textTheme
+        .apply(fontFamily: 'Cairo', bodyColor: p.text, displayColor: p.text),
     appBarTheme: AppBarTheme(
       backgroundColor: p.bg,
       foregroundColor: p.text,
@@ -251,7 +276,9 @@ class AccentButton extends StatelessWidget {
         style: FilledButton.styleFrom(
           backgroundColor: T.red,
           foregroundColor: T.ink,
-          disabledBackgroundColor: T.red.withValues(alpha: 0.4),
+          // كان أصفر@40% فوق الغامق = 2.84. لون صلب: ink عليه = 9.02 في الوضعين.
+          disabledBackgroundColor: const Color(0xFFC9B44A),
+          disabledForegroundColor: T.ink,
           shape: const StadiumBorder(),
         ),
         child: busy

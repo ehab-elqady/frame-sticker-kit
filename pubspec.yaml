@@ -1,7 +1,7 @@
 name: laqta
 description: "لقطة — ستيكر متحرك بصوت من فيديو"
 publish_to: 'none'
-version: 1.0.1+2
+version: 1.0.2+3
 
 environment:
   sdk: ^3.10.0
@@ -30,4 +30,4 @@ flutter:
     - family: Cairo
       fonts:
         - asset: assets/fonts/Cairo-Bold.ttf
-          weight: 900
+          weight: 700

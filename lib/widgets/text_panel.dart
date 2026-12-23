@@ -162,7 +162,7 @@ class TextPanel extends StatelessWidget {
                 child: Text(tr('outline'),
                     style: TextStyle(
                         color: t.outline ? p.onPill : p.muted,
-                        fontSize: 12,
+                        fontSize: 13,
                         fontWeight: FontWeight.w700)),
               ),
             ),

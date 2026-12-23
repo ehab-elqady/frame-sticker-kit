@@ -46,7 +46,7 @@ class LogsScreen extends StatelessWidget {
                 child: SelectableText(
                   items[i],
                   textDirection: TextDirection.ltr,
-                  style: const TextStyle(fontSize: 12, height: 1.35, color: T.beige),
+                  style: const TextStyle(fontSize: 13, height: 1.35, color: T.beige),
                 ),
               ),
             ),

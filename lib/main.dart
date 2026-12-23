@@ -68,15 +68,18 @@ class _ErrorBox extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // كان T.red (أصفر #FFD84D) على T.beige = 1.29 — العنوان كان مش
+                // ظاهر في شاشة الخطأ نفسها. #B3261E على beige = 6.11.
                 const Text('حصل خطأ في الشاشة دي',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: T.red)),
+                    style: TextStyle(
+                        fontSize: 18, fontWeight: FontWeight.w900, color: Color(0xFFB3261E))),
                 const SizedBox(height: 8),
                 Expanded(
                   child: SingleChildScrollView(
                     child: SelectableText(
                       '${details.exception}\n\n$stack',
                       textDirection: TextDirection.ltr,
-                      style: const TextStyle(fontSize: 12, height: 1.35, color: T.ink),
+                      style: const TextStyle(fontSize: 13, height: 1.35, color: T.ink),
                     ),
                   ),
                 ),

@@ -88,23 +88,25 @@ class _SaveSheetState extends State<SaveSheet> {
   @override
   Widget build(BuildContext context) {
     final packs = Store.i.packs;
+    final pal = Pal.of(context);
     return Container(
       key: const Key('save-view'),
-      color: T.beige,
+      color: pal.bg,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
           Row(children: [
             IconButton(
               onPressed: _busy ? null : widget.onCancel,
-              icon: const Icon(Icons.arrow_back, color: T.ink),
+              icon: Icon(Icons.arrow_back, color: pal.text),
               tooltip: 'رجوع',
             ),
             const SizedBox(width: 4),
-            const Text('حفظ في حزمة',
-                style: TextStyle(color: T.ink, fontWeight: FontWeight.w800, fontSize: 18)),
+            Text('حفظ في حزمة',
+                style: TextStyle(color: pal.text, fontWeight: FontWeight.w800, fontSize: 18)),
           ]),
-          const Text('كل حزمة لازم 3 ستيكرات على الأقل عشان تتصدّر لواتساب.', style: T.small),
+          Text('كل حزمة لازم 3 ستيكرات على الأقل عشان تتصدّر لواتساب.',
+              style: TextStyle(fontSize: 13, height: 1.4, color: pal.muted)),
           const SizedBox(height: 14),
           ...packs.map((p) {
             final sel = _target?.id == p.id;
@@ -116,14 +118,14 @@ class _SaveSheetState extends State<SaveSheet> {
                 child: Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: sel ? T.red : Colors.white,
+                    color: sel ? pal.pill : pal.surface,
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: sel ? T.red : T.beigeDeep, width: 2),
+                    border: Border.all(color: sel ? pal.pill : pal.lineStrong, width: 2),
                   ),
                   child: Row(
                     children: [
                       Icon(sel ? Icons.check_circle : Icons.folder_outlined,
-                          color: sel ? Colors.white : T.muted, size: 22),
+                          color: sel ? pal.onPill : pal.muted, size: 22),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(p.name,
@@ -131,10 +133,10 @@ class _SaveSheetState extends State<SaveSheet> {
                             style: TextStyle(
                                 fontWeight: FontWeight.w800,
                                 fontSize: 16,
-                                color: sel ? Colors.white : T.ink)),
+                                color: sel ? pal.onPill : pal.text)),
                       ),
                       Text('${p.count} ستيكر',
-                          style: TextStyle(fontSize: 13, color: sel ? Colors.white70 : T.muted)),
+                          style: TextStyle(fontSize: 13, color: sel ? pal.onPill : pal.muted)),
                     ],
                   ),
                 ),
@@ -145,21 +147,29 @@ class _SaveSheetState extends State<SaveSheet> {
             const SizedBox(height: 6),
             TextField(
               controller: _name,
-              style: T.body,
+              style: TextStyle(fontSize: 15, height: 1.45, color: pal.text),
               decoration: InputDecoration(
                 labelText: 'اسم الحزمة الجديدة',
+                labelStyle: TextStyle(color: pal.muted),
                 filled: true,
-                fillColor: Colors.white,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                fillColor: pal.surface,
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: pal.lineStrong),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: pal.pill, width: 2),
+                ),
               ),
             ),
           ],
           if (_err.isNotEmpty) ...[
             const SizedBox(height: 10),
-            Text(_err, style: const TextStyle(color: T.red, fontSize: 13)),
+            Text(_err, style: TextStyle(color: pal.error, fontSize: 13)),
           ],
           const SizedBox(height: 18),
-          RedButton('حفظ', busy: _busy, onTap: _busy ? null : _save),
+          PillPrimary('حفظ', busy: _busy, onTap: _busy ? null : _save),
         ],
       ),
     );
