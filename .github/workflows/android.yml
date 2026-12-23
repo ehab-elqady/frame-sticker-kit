@@ -54,10 +54,15 @@ jobs:
           git --no-pager log --oneline -2
           git --no-pager show --stat --oneline HEAD | tail -25
 
+      # JDK 21, not 17: AGP 9's lint calls List.removeLast() (a Java 21 API), so on
+      # 17 :webview_flutter_android:lintVitalAnalyzeRelease dies with
+      # NoSuchMethodError: java.util.List.removeLast() and the whole build fails.
+      # Builds 33 and 34 both failed there, right after google_mobile_ads pulled
+      # webview_flutter_android in. Source/target stay 17 in app/build.gradle.kts.
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - uses: subosito/flutter-action@v2
         with:
