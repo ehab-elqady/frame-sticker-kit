@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../app_settings.dart';
+import '../app_info.dart';
 import '../fixed_text.dart';
 import '../i18n.dart';
 import '../theme.dart';
 import 'fixed_text_screen.dart';
+import 'info_screen.dart';
 
 /// الإعدادات: المظهر (فاتح/غامق/حسب النظام) واللغة (عربي/إنجليزي).
 class SettingsScreen extends StatelessWidget {
@@ -47,6 +49,8 @@ class SettingsScreen extends StatelessWidget {
             const SizedBox(height: 18),
             _sec(p, 'النص الثابت'),
             _fxRow(context, p),
+            _sec(p, 'الوصف والحقوق'),
+            _infoRow(context, p),
             const SizedBox(height: 18),
             _sec(p, tr('about')),
             _row(p, tr('quality'), tr('high')),
@@ -87,6 +91,53 @@ class SettingsScreen extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     fx.active ? fx.text.trim() : 'مقفول',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12.5, color: p.muted),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_left, color: p.muted),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// صف بيفتح شاشة الوصف والحقوق، وبيوضّح اللي مكتوب دلوقتي.
+  Widget _infoRow(BuildContext context, Pal p) {
+    final info = AppInfo.i;
+    final summary = [info.description.trim(), info.rights.trim()]
+        .where((e) => e.isNotEmpty)
+        .join(' · ');
+    return InkWell(
+      key: const Key('open-info'),
+      borderRadius: BorderRadius.circular(14),
+      onTap: () => Navigator.of(context)
+          .push(MaterialPageRoute(builder: (_) => const InfoScreen())),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+        decoration: BoxDecoration(
+          color: p.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: p.lineStrong),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('بيتحفظوا مع كل ستيكر جديد',
+                      style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: p.text)),
+                  const SizedBox(height: 2),
+                  Text(
+                    summary.isEmpty ? 'فاضي' : summary,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 12.5, color: p.muted),

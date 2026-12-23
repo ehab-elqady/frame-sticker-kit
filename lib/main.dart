@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import 'ads.dart';
+import 'app_info.dart';
 import 'app_settings.dart';
 import 'download_log.dart';
 import 'error_log.dart';
@@ -43,6 +44,7 @@ void main() {
     await step('Store.init', Store.i.init);
     await step('AppSettings.load', AppSettings.i.load);
     await step('FixedText.load', FixedText.i.load);
+    await step('AppInfo.load', AppInfo.i.load);
     if (!Store.i.onWeb) {
       await step('ErrorLog.init', () => ErrorLog.init(Store.i.root));
       await step('DownloadLog.init', () => DownloadLog.i.init(Store.i.root));

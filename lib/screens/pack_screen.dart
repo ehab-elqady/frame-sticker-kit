@@ -163,6 +163,8 @@ class _PackScreenState extends State<PackScreen> {
         emojis: List<String>.from(s.emojis),
         durationMs: s.durationMs,
         pinned: s.pinned,
+        description: s.description,
+        rights: s.rights,
       ));
       src.stickers.removeWhere((x) => x.id == id);
       file.deleteSync();
@@ -224,7 +226,16 @@ class _PackScreenState extends State<PackScreen> {
       final snd = Store.i.soundFile(p, s);
       if (src.existsSync()) src.copySync('${dir.path}/${s.webp}');
       if (snd != null && snd.existsSync()) snd.copySync('${dir.path}/${s.opus}');
-      np.stickers.add(Sticker(id: s.id, webp: s.webp, opus: s.opus, emojis: List<String>.from(s.emojis), durationMs: s.durationMs));
+      np.stickers.add(Sticker(
+        id: s.id,
+        webp: s.webp,
+        opus: s.opus,
+        emojis: List<String>.from(s.emojis),
+        durationMs: s.durationMs,
+        pinned: s.pinned,
+        description: s.description,
+        rights: s.rights,
+      ));
     }
     final tray = File('${Store.i.packDir(p).path}/tray.webp');
     if (tray.existsSync()) tray.copySync('${dir.path}/tray.webp');
@@ -387,6 +398,29 @@ class _PackScreenState extends State<PackScreen> {
     '☕','🍕','💯','👌','🤝','🥳'
   ];
 
+  /// بلوك نص صغير جوه شيب الستيكر: عنوان + النص المحفوظ مع الستيكر.
+  Widget _infoBlock(BuildContext ctx, String title, String value) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: T.beigeDeep),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title,
+                style: const TextStyle(
+                    fontSize: 12, fontWeight: FontWeight.w800, color: T.muted)),
+            const SizedBox(height: 2),
+            Text(value,
+                key: Key('sticker-info-${title == 'الوصف' ? 'description' : 'rights'}'),
+                style: const TextStyle(fontSize: 13, height: 1.4, color: T.ink)),
+          ],
+        ),
+      );
+
   /// شيب صغير: لحد ٣ إيموجي للستيكر، بتتحفظ وتتصدّر لواتساب.
   Future<void> _pickEmojis(Pack pack, Sticker sticker) async {
     final picked = List<String>.from(sticker.emojis);
@@ -404,6 +438,14 @@ class _PackScreenState extends State<PackScreen> {
             const SizedBox(height: 4),
             Text('واتساب بيستخدمها عشان يلاقي الستيكر في البحث.',
                 style: TextStyle(fontSize: 13, color: T.muted)),
+            if (sticker.description.trim().isNotEmpty) ...[
+              const SizedBox(height: 10),
+              _infoBlock(ctx, 'الوصف', sticker.description),
+            ],
+            if (sticker.rights.trim().isNotEmpty) ...[
+              const SizedBox(height: 8),
+              _infoBlock(ctx, 'الحقوق', sticker.rights),
+            ],
             const SizedBox(height: 12),
             Wrap(spacing: 6, runSpacing: 6, children: [
               for (final e in _emojiChoices)

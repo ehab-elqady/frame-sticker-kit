@@ -8,6 +8,8 @@ class Sticker {
     this.emojis = const ['😀'],
     this.durationMs = 0,
     this.pinned = false,
+    this.description = '',
+    this.rights = '',
   });
 
   final String id;
@@ -23,6 +25,11 @@ class Sticker {
   /// لواتساب ولا بيزوّد إصدار الحزمة (2026-12-23).
   bool pinned;
 
+  /// الوصف والحقوق اللي اتحفظوا مع الستيكر وقت إنشائه (2026-12-23).
+  /// ستيكرات قديمة مفيهاش المفتاحين: بتتقرا فاضية وبتفضل زي ما هي.
+  String description;
+  String rights;
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'webp': webp,
@@ -31,6 +38,8 @@ class Sticker {
         'emojis': emojis.take(3).toList(),
         'durationMs': durationMs,
         'pinned': pinned,
+        'description': description,
+        'rights': rights,
       };
 
   factory Sticker.fromJson(Map<String, dynamic> j) => Sticker(
@@ -42,6 +51,8 @@ class Sticker {
         durationMs: (j['durationMs'] as int?) ?? 0,
         // ملفات قديمة مفيهاش المفتاح: بتتقرا كـ«مش مثبّت» ومش بنرميها.
         pinned: (j['pinned'] as bool?) ?? false,
+        description: (j['description'] as String?) ?? '',
+        rights: (j['rights'] as String?) ?? '',
       );
 }
 

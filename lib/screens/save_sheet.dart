@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../ads.dart';
+import '../app_info.dart';
 import '../error_log.dart';
 import '../ffmpeg_tools.dart';
 import '../models.dart';
@@ -78,6 +79,9 @@ class _SaveSheetState extends State<SaveSheet> {
         webp: '$sid.webp',
         opus: opusName,
         durationMs: widget.durationMs,
+        // الوصف والحقوق بيتحفظوا مع الستيكر الجديد وقت إنشائه.
+        description: AppInfo.i.description.trim(),
+        rights: AppInfo.i.rightsWithApp,
       ));
       if (pack.stickers.length == 1) {
         // أيقونة الحزمة تحسين شكلي — لو فشلت مش هنفشل الحفظ.
