@@ -5,6 +5,7 @@ import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:laqta/models.dart';
 import 'package:laqta/pack_bundle.dart';
+import 'package:laqta/pack_share.dart';
 
 /// بند ٥ — ١/٣: صيغة ملف الحزمة اللي بتتشارك.
 /// الأمان هنا أهم من الخاصية: كل حزمة جاية من بره بيانات غير موثوقة.
@@ -173,5 +174,12 @@ void main() {
     expect(PackBundle.uniqueName('حزمتي', ['حزمتي']), 'حزمتي (2)');
     expect(PackBundle.uniqueName('حزمتي', ['حزمتي', 'حزمتي (2)']), 'حزمتي (3)');
     expect(PackBundle.uniqueName('  ', []), 'حزمة');
+  });
+
+  test('اسم ملف المشاركة آمن ومفهوم', () {
+    expect(PackShare.fileNameFor('حزمتي'), 'حزمتي.laqta');
+    expect(PackShare.fileNameFor('a/b:c*?'), 'a b c.laqta');
+    expect(PackShare.fileNameFor('   '), 'حزمة.laqta');
+    expect(PackShare.fileNameFor('حزمة\nجديدة'), 'حزمة جديدة.laqta');
   });
 }

@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../ads.dart';
+import '../error_log.dart';
 import '../ffmpeg_tools.dart';
 import '../models.dart';
+import '../pack_share.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../wa.dart';
@@ -386,6 +388,9 @@ class _PackScreenState extends State<PackScreen> {
                   const SizedBox(height: 10),
                   RedButton(p.canExport ? 'إضافة لواتساب' : 'ناقصة — محتاج 3 ستيكرات',
                       busy: _busy, onTap: p.canExport && !_busy ? _export : null),
+                  const SizedBox(height: 10),
+                  SoftButton('مشاركة الحزمة (بلوتوث / واي فاي)', icon: Icons.ios_share,
+                      dark: true, onTap: _busy ? null : () => _sharePack(p)),
                 ],
               ],
             ),
@@ -400,6 +405,27 @@ class _PackScreenState extends State<PackScreen> {
     '❤️','💔','🎉','✨','😴','🤯','😅','🙈','🐱','🐶','⚽','🎵',
     '☕','🍕','💯','👌','🤝','🥳'
   ];
+
+  /// مشاركة الحزمة كملف واحد في شير شيت أندرويد — إعلان واحد للعملية.
+  Future<void> _sharePack(Pack pack) async {
+    final gate = await Ads.gate.run('مشاركة حزمة');
+    if (!gate.allowed) {
+      _toast(gate.reason);
+      return;
+    }
+    setState(() => _busy = true);
+    String msg;
+    try {
+      final path = await PackShare.share(pack);
+      msg = path == null ? 'مقدرتش أجهّز الملف.' : 'الحزمة جاهزة للمشاركة.';
+    } catch (e, st) {
+      ErrorLog.record(e, st, where: 'PackScreen._sharePack');
+      msg = 'المشاركة فشلت: $e';
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    _toast(msg);
+  }
 
   void _toast(String msg) {
     if (!mounted) return;

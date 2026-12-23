@@ -1,7 +1,7 @@
 name: laqta
 description: "لقطة — ستيكر متحرك بصوت من فيديو"
 publish_to: 'none'
-version: 1.0.11+12
+version: 1.0.12+13
 
 environment:
   sdk: ^3.10.0
@@ -18,6 +18,7 @@ dependencies:
   audioplayers: ^6.1.0
   google_mobile_ads: ^9.3.0
   archive: ^4.8.0
+  share_plus: ^13.3.1
 
 dev_dependencies:
   flutter_test:
