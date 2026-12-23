@@ -1,7 +1,7 @@
 name: laqta
 description: "لقطة — ستيكر متحرك بصوت من فيديو"
 publish_to: 'none'
-version: 1.0.13+14
+version: 1.0.14+15
 
 environment:
   sdk: ^3.10.0
@@ -29,6 +29,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/fonts/Cairo-Bold.ttf
+    # أيقونة التطبيق نفسها — بتتحط صغيرة على الستيكر لما الشعار يكون شغال.
+    - assets/logo.png
   fonts:
     - family: Cairo
       fonts:

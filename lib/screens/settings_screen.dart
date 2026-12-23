@@ -51,6 +51,8 @@ class SettingsScreen extends StatelessWidget {
             _fxRow(context, p),
             _sec(p, 'الوصف والحقوق'),
             _infoRow(context, p),
+            _sec(p, 'الشعار'),
+            _logoSwitch(p),
             const SizedBox(height: 18),
             _sec(p, tr('about')),
             _row(p, tr('quality'), tr('high')),
@@ -101,6 +103,47 @@ class SettingsScreen extends StatelessWidget {
             Icon(Icons.chevron_left, color: p.muted),
           ],
         ),
+      ),
+    );
+  }
+
+  /// الشعار: أيقونة التطبيق + «لقطة» في الركن المقابل للنص الثابت.
+  /// صف عادي مش ListTile: الخلفية الملونة على Container بتخفي خلفية الـListTile
+  /// وبتفشّل تأكيد Flutter (شوف settings_shots_test).
+  Widget _logoSwitch(Pal p) {
+    final info = AppInfo.i;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+      decoration: BoxDecoration(
+        color: p.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: p.lineStrong),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('شعار لقطة على الستيكرات الجديدة',
+                    style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: p.text)),
+                const SizedBox(height: 2),
+                Text('صغير في الركن المقابل للنص الثابت، وبيزوّد سطر حقوق التطبيق.',
+                    style: TextStyle(fontSize: 12.5, height: 1.4, color: p.muted)),
+              ],
+            ),
+          ),
+          Switch(
+            key: const Key('logo-switch'),
+            value: info.logoOn,
+            activeThumbColor: p.pill,
+            onChanged: (v) => info.setLogoOn(v),
+          ),
+        ],
       ),
     );
   }

@@ -7,10 +7,12 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
 
+import '../app_info.dart';
 import '../crop.dart';
 import '../fixed_text.dart';
 import '../ffmpeg_tools.dart';
 import '../i18n.dart';
+import '../logo_stamp.dart';
 import '../text_overlay.dart';
 import '../text_png.dart';
 import '../theme.dart';
@@ -93,9 +95,26 @@ class EditorScreenState extends State<EditorScreen> {
   /// النصوص الحالية — للاختبارات والتشخيص.
   List<StickerText> get texts => List.unmodifiable(_texts);
 
+  /// أيقونة الشعار (بتتحمّل مرة واحدة من الأصول).
+  ui.Image? _logoIcon;
+
+  /// طبقة الشعار: بترسم في نفس صورة النص اللي ffmpeg بيركّبها،
+  /// في الركن المقابل لموضع النص الثابت. مفيش شعار = مفيش طبقة.
+  void Function(Canvas canvas, Size size)? get _logoLayer {
+    if (!AppInfo.i.logoOn) return null;
+    final icon = _logoIcon;
+    if (icon == null) return null;
+    final corner = LogoStamp.cornerFor(FixedText.i.pos);
+    return (c, s) => LogoStamp.paint(c, s, icon: icon, corner: corner);
+  }
+
   @override
   void initState() {
     super.initState();
+    // الشعار: بنحمّل أيقونة التطبيق في الخلفية؛ لو فشلت الستيكر بيتعمل من غيرها.
+    LogoStamp.loadIcon().then((img) {
+      if (mounted && img != null) setState(() => _logoIcon = img);
+    });
     // النص الثابت بيتحط على الستيكر الجديد بس، هنا عند الإنشاء — مش على القديم.
     final fx = FixedText.i.toStickerText();
     if (fx != null) _texts.add(fx);
@@ -250,7 +269,8 @@ class EditorScreenState extends State<EditorScreen> {
     final tmp = await getTemporaryDirectory();
     final stamp = DateTime.now().millisecondsSinceEpoch;
     final webp = '${tmp.path}/img_$stamp.webp';
-    final overlay = await TextOverlay.pngFile(_texts, '${tmp.path}/txt_$stamp.png');
+    final overlay = await TextOverlay.pngFile(_texts, '${tmp.path}/txt_$stamp.png',
+        extra: _logoLayer);
     final w = await FfmpegTools.buildImageSticker(
       input: _path,
       crop: _cropFor(_stageSize.width, _stageSize.height),
@@ -286,7 +306,8 @@ class EditorScreenState extends State<EditorScreen> {
     final box = _cropFor(_stageSize.width, _stageSize.height);
     final size = FfmpegTools.freePngSize(box);
     final overlay =
-        await TextOverlay.pngFile(_texts, '${tmp.path}/txt_$stamp.png', w: size.w, h: size.h);
+        await TextOverlay.pngFile(_texts, '${tmp.path}/txt_$stamp.png',
+            w: size.w, h: size.h, extra: _logoLayer);
     final out = await FfmpegTools.exportFreePng(
       input: _path,
       crop: box,
@@ -327,7 +348,8 @@ class EditorScreenState extends State<EditorScreen> {
       srcWidth: _videoW,
       srcHeight: _videoH,
       outPath: webp,
-      overlayPath: await TextOverlay.pngFile(_texts, '${tmp.path}/txt_$stamp.png'),
+      overlayPath: await TextOverlay.pngFile(_texts, '${tmp.path}/txt_$stamp.png',
+          extra: _logoLayer),
       onLog: (m) {
         if (mounted) setState(() => _progress = m);
       },
@@ -395,7 +417,7 @@ class EditorScreenState extends State<EditorScreen> {
     // نفس نسبة مستطيل القص، عشان النص ميتمدش على المحورين.
     final g = _geom(_stageSize.width, _stageSize.height);
     final h = g.w <= 0 ? 512 : (512 * g.h / g.w).round().clamp(1, 2048);
-    final img = await TextOverlay.image(_texts, w: 512, h: h);
+    final img = await TextOverlay.image(_texts, w: 512, h: h, extra: _logoLayer);
     if (!mounted) return;
     setState(() => _textImg = img);
   }

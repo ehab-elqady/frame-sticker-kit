@@ -51,19 +51,33 @@ class TextOverlay {
     }
   }
 
-  /// صورة شفافة [size]×[size] بالنصوص.
-  static Future<ui.Image?> image(List<StickerText> texts, {int w = outSize, int h = outSize}) async {
+  /// صورة شفافة [size]×[size] بالنصوص، وممكن عليها طبقة زيادة ([extra]) —
+  /// الشعار بيرسم من هنا عشان يبقى في **نفس** الصورة اللي ffmpeg بيركّبها.
+  static Future<ui.Image?> image(
+    List<StickerText> texts, {
+    int w = outSize,
+    int h = outSize,
+    void Function(Canvas canvas, Size size)? extra,
+  }) async {
     final real = texts.where((t) => t.text.trim().isNotEmpty).toList();
-    if (real.isEmpty) return null;
+    if (real.isEmpty && extra == null) return null;
     final rec = ui.PictureRecorder();
-    paint(Canvas(rec), Size(w.toDouble(), h.toDouble()), real);
+    final canvas = Canvas(rec);
+    final size = Size(w.toDouble(), h.toDouble());
+    paint(canvas, size, real);
+    extra?.call(canvas, size);
     return rec.endRecording().toImage(w, h);
   }
 
   /// نفس الصورة على القرص — ده اللي ffmpeg بيركّبه.
-  static Future<String?> pngFile(List<StickerText> texts, String path,
-      {int w = outSize, int h = outSize}) async {
-    final img = await image(texts, w: w, h: h);
+  static Future<String?> pngFile(
+    List<StickerText> texts,
+    String path, {
+    int w = outSize,
+    int h = outSize,
+    void Function(Canvas canvas, Size size)? extra,
+  }) async {
+    final img = await image(texts, w: w, h: h, extra: extra);
     if (img == null) return null;
     final data = await img.toByteData(format: ui.ImageByteFormat.png);
     if (data == null) return null;
