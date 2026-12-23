@@ -46,6 +46,9 @@ android {
                 storePassword = keyProps.getProperty("storePassword")
                 keyAlias = keyProps.getProperty("keyAlias")
                 keyPassword = keyProps.getProperty("keyPassword")
+                // Android 15 prefers v3; v2 stays on for older devices.
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }
