@@ -3,9 +3,12 @@ import 'package:flutter/material.dart';
 import '../share_intent.dart';
 import '../models.dart';
 import '../store.dart';
+import '../wa.dart';
 import '../theme.dart';
 import 'pack_screen.dart';
 import 'editor_screen.dart';
+import '../ads.dart';
+import '../pack_export.dart';
 import 'download_log_screen.dart';
 import 'import_screen.dart';
 import 'logs_screen.dart';
@@ -21,6 +24,51 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   void _refresh() => setState(() {});
+
+  /// تحديد أكتر من حزمة للتصدير مرة واحدة (إعلان واحد للمجموعة).
+  final Set<String> _selected = {};
+  bool _exporting = false;
+
+  bool get _selecting => _selected.isNotEmpty;
+
+  void _toggle(String id) => setState(() {
+        if (_selected.contains(id)) {
+          _selected.remove(id);
+        } else {
+          _selected.add(id);
+        }
+      });
+
+  Future<void> _exportSelected() async {
+    final packs = Store.i.packsOrdered.where((p) => _selected.contains(p.id)).toList();
+    if (packs.isEmpty) return;
+    final gate = await Ads.gate.run('تصدير حزم');
+    if (!mounted) return;
+    if (!gate.allowed) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(gate.reason)));
+      return;
+    }
+    setState(() => _exporting = true);
+    final out = await PackExport.exportMany(
+      packs,
+      (p) => WhatsApp.addPack(id: p.id, name: p.name),
+    );
+    if (!mounted) return;
+    setState(() {
+      _exporting = false;
+      _selected.clear();
+    });
+    await showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(out.allOk ? 'تم التصدير' : 'التصدير خلص — مش كله'),
+        content: Text(out.message),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('تمام')),
+        ],
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -123,12 +171,38 @@ class _HomeScreenState extends State<HomeScreen> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
               itemCount: packs.length,
               separatorBuilder: (_, __) => const SizedBox(height: 12),
-              itemBuilder: (_, i) => _PackTile(pack: packs[i], onChanged: _refresh),
+              itemBuilder: (_, i) => _PackTile(
+                pack: packs[i],
+                onChanged: _refresh,
+                selecting: _selecting,
+                selected: _selected.contains(packs[i].id),
+                onLongPress: () => _toggle(packs[i].id),
+                onTapSelect: () => _toggle(packs[i].id),
+              ),
             ),
       bottomSheet: Container(
         color: p.bg,
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-        child: RedButton('ستيكر جديد', icon: Icons.add, onTap: _newSticker),
+        child: _selecting
+            ? Column(mainAxisSize: MainAxisSize.min, children: [
+                Row(children: [
+                  Text('${_selected.length} حزم محددين',
+                      key: const Key('packs-selected-count'),
+                      style: TextStyle(
+                          color: p.text, fontWeight: FontWeight.w800)),
+                  const Spacer(),
+                  TextButton(
+                    onPressed: () => setState(_selected.clear),
+                    child: Text('إلغاء', style: TextStyle(color: p.muted)),
+                  ),
+                ]),
+                RedButton(
+                  _exporting ? 'بيصدّر…' : 'تصدير لواتساب (${_selected.length})',
+                  icon: Icons.send,
+                  onTap: _exporting ? null : _exportSelected,
+                ),
+              ])
+            : RedButton('ستيكر جديد', icon: Icons.add, onTap: _newSticker),
       ),
     );
   }
@@ -168,20 +242,36 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 class _PackTile extends StatelessWidget {
-  const _PackTile({required this.pack, required this.onChanged});
+  const _PackTile({
+    required this.pack,
+    required this.onChanged,
+    this.selecting = false,
+    this.selected = false,
+    this.onLongPress,
+    this.onTapSelect,
+  });
   final Pack pack;
   final VoidCallback onChanged;
+  final bool selecting;
+  final bool selected;
+  final VoidCallback? onLongPress;
+  final VoidCallback? onTapSelect;
 
   @override
   Widget build(BuildContext context) {
     final cover = pack.stickers.isEmpty ? null : Store.i.stickerFile(pack, pack.stickers.first);
     final p = Pal.of(context);
     return Material(
-      color: p.surface,
+      color: selected ? p.pill : p.surface,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
+        onLongPress: onLongPress,
         onTap: () async {
+          if (selecting) {
+            onTapSelect?.call();
+            return;
+          }
           await Navigator.of(context)
               .push(MaterialPageRoute(builder: (_) => PackScreen(packId: pack.id)));
           onChanged();
