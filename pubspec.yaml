@@ -1,7 +1,7 @@
 name: laqta
 description: "لقطة — ستيكر متحرك بصوت من فيديو"
 publish_to: 'none'
-version: 1.0.9+10
+version: 1.0.10+11
 
 environment:
   sdk: ^3.10.0

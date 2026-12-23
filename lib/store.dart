@@ -22,6 +22,12 @@ class Store {
   /// على الويب مفيش ملفات — بنشتغل في الذاكرة بس (الويب للمعاينة والتصميم).
   bool get onWeb => kIsWeb;
 
+  /// للاختبارات: بتخلي [init] يقرا من جديد (بعد ما المسار يتغيّر).
+  void resetForTests() {
+    _ready = false;
+    packs.clear();
+  }
+
   Future<void> init() async {
     if (_ready) return;
     if (kIsWeb) {
@@ -103,6 +109,40 @@ class Store {
   }
 
   /// أي تعديل على محتوى حزمة منشورة لازم يزوّد الإصدار عشان واتساب يعرف إن المحتوى اتغيّر.
+  /// نسخة من الستيكر من غير صوت: ملف جديد بنفس الصورة، وكل حاجة تانية زي ما هي.
+  /// بترجع الستيكر الجديد، أو null لو ملف الصورة مش موجود.
+  Future<Sticker?> copyStickerWithoutSound(Pack p, Sticker s) async {
+    final src = stickerFile(p, s);
+    if (!src.existsSync()) return null;
+    final dir = packDir(p);
+    final id = newStickerId();
+    src.copySync('${dir.path}/$id.webp');
+    final copy = Sticker(
+      id: id,
+      webp: '$id.webp',
+      opus: null,
+      emojis: List<String>.from(s.emojis),
+      durationMs: s.durationMs,
+      description: s.description,
+      rights: s.rights,
+    );
+    p.stickers.add(copy);
+    await bumpVersion(p);
+    return copy;
+  }
+
+  /// بيحط صوت جاهز (opus) على ستيكر موجود. بيرجع false لو الملف مش موجود.
+  Future<bool> setStickerSound(Pack p, Sticker s, String opusPath) async {
+    final src = File(opusPath);
+    if (!src.existsSync()) return false;
+    final dir = packDir(p);
+    final name = '${s.id}.opus';
+    src.copySync('${dir.path}/$name');
+    s.opus = name;
+    await bumpVersion(p);
+    return true;
+  }
+
   Future<void> bumpVersion(Pack p) async {
     p.imageDataVersion += 1;
     await touch(p);

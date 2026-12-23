@@ -1,7 +1,10 @@
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 
+import '../ads.dart';
 import '../ffmpeg_tools.dart';
 import '../models.dart';
 import '../store.dart';
@@ -398,6 +401,62 @@ class _PackScreenState extends State<PackScreen> {
     '☕','🍕','💯','👌','🤝','🥳'
   ];
 
+  void _toast(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  /// نسخة من الستيكر بدون صوت — إعلان واحد للعملية.
+  Future<void> _copyWithoutSound(Pack pack, Sticker s) async {
+    final gate = await Ads.gate.run('تعديل ستيكر');
+    if (!gate.allowed) {
+      _toast(gate.reason);
+      return;
+    }
+    final copy = await Store.i.copyStickerWithoutSound(pack, s);
+    if (!mounted) return;
+    setState(() {});
+    _toast(copy == null
+        ? 'ملف الستيكر مش موجود على الجهاز'
+        : 'اتعملت نسخة بدون صوت في نفس الحزمة.');
+  }
+
+  /// تغيير صوت الستيكر من ملف على الجهاز — إعلان واحد للعملية.
+  Future<void> _changeSound(Pack pack, Sticker s) async {
+    final gate = await Ads.gate.run('تعديل ستيكر');
+    if (!gate.allowed) {
+      _toast(gate.reason);
+      return;
+    }
+    if (FfmpegTools.disabled) {
+      _toast('تغيير الصوت مش متاح على الويب');
+      return;
+    }
+    final picked = await FilePicker.pickFile(type: FileType.audio);
+    final path = picked?.path;
+    if (path == null || !mounted) return;
+    setState(() => _busy = true);
+    final tmp = await getTemporaryDirectory();
+    final out = '${tmp.path}/snd_${s.id}.opus';
+    final ms = s.durationMs > 0 ? s.durationMs : 3000;
+    final converted = await FfmpegTools.buildSound(
+      input: path,
+      startMs: 0,
+      durationMs: ms,
+      outPath: out,
+    );
+    String msg;
+    if (converted == null) {
+      msg = 'الصوت ماقدرتش أحوّله (أو أكبر من ٢٥٦ ك.ب). الستيكر زي ما هو.';
+    } else {
+      final ok = await Store.i.setStickerSound(pack, s, converted);
+      msg = ok ? 'اتغير صوت الستيكر.' : 'ملف الصوت مش موجود. الستيكر زي ما هو.';
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    _toast(msg);
+  }
+
   /// بلوك نص صغير جوه شيب الستيكر: عنوان + النص المحفوظ مع الستيكر.
   Widget _infoBlock(BuildContext ctx, String title, String value) => Container(
         width: double.infinity,
@@ -468,7 +527,33 @@ class _PackScreenState extends State<PackScreen> {
                   ),
                 ),
             ]),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
+            Row(children: [
+              if (sticker.opus != null)
+                Expanded(
+                  child: TextButton.icon(
+                    key: const Key('sticker-no-sound'),
+                    onPressed: () {
+                      Navigator.of(ctx).pop();
+                      _copyWithoutSound(pack, sticker);
+                    },
+                    icon: const Icon(Icons.volume_off_outlined, size: 18),
+                    label: const Text('نسخة بدون صوت'),
+                  ),
+                ),
+              Expanded(
+                child: TextButton.icon(
+                  key: const Key('sticker-change-sound'),
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    _changeSound(pack, sticker);
+                  },
+                  icon: const Icon(Icons.music_note_outlined, size: 18),
+                  label: const Text('تغيير الصوت'),
+                ),
+              ),
+            ]),
+            const SizedBox(height: 6),
             Row(children: [
               Expanded(
                 child: TextButton(
