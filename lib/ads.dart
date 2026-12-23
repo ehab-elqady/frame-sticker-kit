@@ -106,10 +106,15 @@ class RewardedAdsPresenter implements AdPresenter {
 
 /// مكان واحد للبوابة اللي كل الشاشات بتنادي عليها.
 class Ads {
+  /// مفتاح الإعلانات: لو اتقفل، التطبيق بيفتح عادي وكل العمليات بتعدّي بلا إعلان.
+  /// (مفيد لو SDK الإعلانات نفسه سبب مشكلة عند الفتح.)
+  static const bool enabled = true;
+
   static RewardedGate gate = RewardedGate(const NoAdPresenter());
   static RewardedAdsPresenter? presenter;
 
   static Future<void> init() async {
+    if (!enabled) return; // الإعلانات مقفولة بالكود
     if (kIsWeb) return; // مفيش إعلانات على الويب
     if (!Platform.isAndroid && !Platform.isIOS) return;
     final p = RewardedAdsPresenter();

@@ -61,6 +61,11 @@ android {
                 signingConfigs.getByName("release")
             else
                 signingConfigs.getByName("debug")
+            // 2026-12-24: نسخة ١.٠.١٨ كراشت قبل السبلاش. التصغير (R8) بيشيل كلاسات
+            // بتحتاجها البلجنات بالـreflection، والفشل بيحصل عند التحميل قبل أي واجهة.
+            // التطبيق أصلاً ٦٥ م.ب، فالتصغير مش بيفرق — والأمان أهم.
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
 }

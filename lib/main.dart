@@ -51,9 +51,20 @@ void main() {
       await step('WhatsApp.setRoot', () async => WhatsApp.setRoot(Store.i.root.path));
     }
     await step('ShareIntent.init', () async => ShareIntent.init());
-    // الإعلانات مش بتوقف فتح التطبيق لو فشلت.
-    await step('Ads.init', Ads.init);
     runApp(const LaqtaApp());
+
+    // الإعلانات **بعد** أول إطار، ومش في طريق فتح التطبيق:
+    // SDK الإعلانات بيعمل تهيئة أصلية، ولو أي حاجة فيها فشلت مش هتمنع السبلاش.
+    // (2026-12-24: نسخة ١.٠.١٨ كانت بتكراش قبل السبلاش — الإعلانات مش هتوقف الفتح تاني.)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(Future<void>(() async {
+        try {
+          await Ads.init();
+        } catch (e, s2) {
+          ErrorLog.record(e, s2, where: 'Ads.init(post-frame)');
+        }
+      }));
+    });
   }, (error, stack) {
     ErrorLog.record(error, stack, where: 'runZonedGuarded');
   });
