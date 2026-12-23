@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:laqta/fixed_text.dart';
 import 'package:laqta/screens/editor_screen.dart';
 import 'package:laqta/screens/fixed_text_screen.dart';
-import 'package:laqta/text_overlay.dart';
 import 'package:laqta/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
