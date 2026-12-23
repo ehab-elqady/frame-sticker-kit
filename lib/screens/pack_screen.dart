@@ -103,6 +103,116 @@ class _PackScreenState extends State<PackScreen> {
     if (mounted) Navigator.of(context).pop();
   }
 
+  /// نقل الملصقات المحددة لمجموعة موجودة أو جديدة (بند ٢).
+  Future<void> _moveSelected() async {
+    final src = pack!;
+    final ids = List<String>.from(_selected);
+    if (ids.isEmpty) return;
+    final others = Store.i.packs.where((x) => x.id != src.id).toList();
+    final choice = await showDialog<Object>(
+      context: context,
+      builder: (_) => SimpleDialog(
+        title: Text('نقل ${ids.length} ملصق إلى', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+        children: [
+          for (final o in others)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, o),
+              child: Text('${o.name} (${o.count})'),
+            ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'new'),
+            child: const Text('حزمة جديدة…'),
+          ),
+        ],
+      ),
+    );
+    if (choice == null || !mounted) return;
+    Pack target;
+    if (choice == 'new') {
+      final c = TextEditingController(text: 'حزمة جديدة');
+      final name = await showDialog<String>(
+        context: context,
+        builder: (_) => AlertDialog(
+          title: const Text('اسم الحزمة الجديدة', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          content: TextField(controller: c),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+            TextButton(onPressed: () => Navigator.pop(context, c.text.trim()), child: const Text('إنشاء')),
+          ],
+        ),
+      );
+      if (name == null) return;
+      target = await Store.i.createPack(name.isEmpty ? 'حزمة' : name);
+      if (!mounted) return;
+    } else {
+      target = choice as Pack;
+    }
+    final dir = Store.i.packDir(target);
+    var moved = 0;
+    for (final id in ids) {
+      final s = src.stickers.firstWhere((x) => x.id == id, orElse: () => Sticker(id: id, webp: ''));
+      if (s.webp.isEmpty) continue;
+      final file = Store.i.stickerFile(src, s);
+      final snd = Store.i.soundFile(src, s);
+      if (file.existsSync()) file.copySync('${dir.path}/${s.webp}');
+      if (snd != null && snd.existsSync()) snd.copySync('${dir.path}/${s.opus}');
+      target.stickers.add(Sticker(
+        id: s.id,
+        webp: s.webp,
+        opus: s.opus,
+        emojis: List<String>.from(s.emojis),
+        durationMs: s.durationMs,
+        pinned: s.pinned,
+      ));
+      src.stickers.removeWhere((x) => x.id == id);
+      file.deleteSync();
+      snd?.deleteSync();
+      moved++;
+    }
+    await Store.i.bumpVersion(src);
+    await Store.i.bumpVersion(target);
+    if (!mounted) return;
+    setState(() => _selected.clear());
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('اتنقل $moved ملصق إلى «${target.name}».')),
+    );
+  }
+
+  /// حذف جماعي بتأكيد بيعرض العدد (بند ٢).
+  Future<void> _deleteSelected() async {
+    final p = pack!;
+    final ids = List<String>.from(_selected);
+    if (ids.isEmpty) return;
+    final left = p.count - ids.length;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text('حذف ${ids.length} ملصق؟', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+        content: Text(left < Wa.minStickers
+            ? 'هيفضل $left ستيكر، والحزمة مش هتقدر تتصدّر لواتساب لحد ما تكمّل ${Wa.minStickers}.'
+            : 'الملصقات هتتشال من الحزمة. نسخة واتساب القديمة هتفضل زي ما هي لحد ما تعمل تحديث.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('احذف')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    for (final id in ids) {
+      final s = p.stickers.firstWhere((x) => x.id == id, orElse: () => Sticker(id: id, webp: ''));
+      if (s.webp.isEmpty) continue;
+      Store.i.stickerFile(p, s).deleteSync();
+      Store.i.soundFile(p, s)?.deleteSync();
+      p.stickers.removeWhere((x) => x.id == id);
+    }
+    await Store.i.bumpVersion(p);
+    if (!mounted) return;
+    setState(() => _selected.clear());
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('اتحذف ${ids.length} ملصق.')),
+    );
+  }
+
   Future<void> _partialExport() async {
     final p = pack!;
     if (_selected.length < Wa.minStickers) return;
@@ -241,8 +351,19 @@ class _PackScreenState extends State<PackScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (selecting) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Text('${_selected.length} محددين',
+                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Colors.white70)),
+                  ),
                   SoftButton('تصدير ${_selected.length} كحزمة جديدة', icon: Icons.call_split,
                       dark: true, onTap: _selected.length >= Wa.minStickers ? _partialExport : null),
+                  const SizedBox(height: 10),
+                  SoftButton('نقل لمجموعة تانية', icon: Icons.drive_file_move_outline,
+                      dark: true, onTap: _moveSelected),
+                  const SizedBox(height: 10),
+                  SoftButton('حذف المحددين (${_selected.length})', icon: Icons.delete_outline,
+                      dark: true, onTap: _deleteSelected),
                   const SizedBox(height: 10),
                   SoftButton('إلغاء الاختيار', dark: true, onTap: () => setState(() => _selected.clear())),
                 ] else ...[
