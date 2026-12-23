@@ -16,6 +16,7 @@ class TrimBar extends StatefulWidget {
     required this.position,
     required this.maxDuration,
     required this.onChanged,
+    this.onSeek,
   });
 
   final List<File> thumbs;
@@ -26,6 +27,9 @@ class TrimBar extends StatefulWidget {
   final Duration maxDuration;
   final void Function(Duration start, Duration end) onChanged;
 
+  /// تنقل: ضغطة على الشريط بتحرّك المؤشر للحظة دي (زي برامج المونتاج).
+  final void Function(Duration position)? onSeek;
+
   @override
   State<TrimBar> createState() => _TrimBarState();
 }
@@ -33,6 +37,7 @@ class TrimBar extends StatefulWidget {
 class _TrimBarState extends State<TrimBar> {
   static const _minGap = 300; // 0.3 ث أقل مدة
   int? _dragging; // 0 = بداية، 1 = نهاية
+  double? _downX;
 
   double _xFor(Duration d, double w) {
     final t = widget.total.inMilliseconds;
@@ -78,10 +83,12 @@ class _TrimBarState extends State<TrimBar> {
       final sx = _xFor(widget.start, w);
       final ex = _xFor(widget.end, w);
       final px = _xFor(widget.position, w);
-      return GestureDetector(
+      return Listener(
+        onPointerDown: (e) => _downX = e.localPosition.dx,
+        child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onHorizontalDragStart: (d) {
-          final dx = d.localPosition.dx;
+          final dx = _downX ?? d.localPosition.dx;
           _dragging = (dx - sx).abs() <= (dx - ex).abs() ? 0 : 1;
           _dragTo(dx, w);
         },
@@ -91,7 +98,7 @@ class _TrimBarState extends State<TrimBar> {
           children: [
             Positioned.fill(
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(999),
                 child: Row(
                   children: [
                     for (final f in widget.thumbs)
@@ -119,9 +126,8 @@ class _TrimBarState extends State<TrimBar> {
               bottom: 0,
               child: Container(
                 decoration: BoxDecoration(
-                  border: Border.symmetric(
-                    horizontal: BorderSide(color: T.red, width: 3),
-                  ),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: T.red, width: 2.5),
                 ),
               ),
             ),
@@ -148,6 +154,7 @@ class _TrimBarState extends State<TrimBar> {
             ),
           ],
         ),
+      ),
       );
     });
   }

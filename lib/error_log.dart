@@ -8,6 +8,7 @@ class ErrorLog {
   static final List<String> _memory = [];
 
   static Future<void> init(Directory dir) async {
+    if (kIsWeb) return; // مفيش ملفات على الويب
     _file = File('${dir.path}/errors.log');
     if (!_file!.existsSync()) _file!.createSync(recursive: true);
   }

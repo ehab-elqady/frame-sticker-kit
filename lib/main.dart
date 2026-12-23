@@ -1,8 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
+import 'app_settings.dart';
 import 'error_log.dart';
+import 'ffmpeg_tools.dart';
 import 'share_intent.dart';
 import 'screens/home_screen.dart';
 import 'store.dart';
@@ -22,10 +25,25 @@ void main() {
     };
     ErrorWidget.builder = (details) => _ErrorBox(details);
 
-    await Store.i.init();
-    await ErrorLog.init(Store.i.root);
-    await WhatsApp.setRoot(Store.i.root.path);
-    ShareIntent.init();
+    // الويب: مفيش ffmpeg أصلي — التصدير بيتقفل والشاشات بتشتغل عادي.
+    FfmpegTools.disabled = kIsWeb;
+
+    // كل خطوة معزولة: فشل واحدة مش بيمنع التطبيق يفتح (مفيش شاشة بيضا).
+    Future<void> step(String where, Future<void> Function() run) async {
+      try {
+        await run();
+      } catch (e, s) {
+        ErrorLog.record(e, s, where: where);
+      }
+    }
+
+    await step('Store.init', Store.i.init);
+    await step('AppSettings.load', AppSettings.i.load);
+    if (!Store.i.onWeb) {
+      await step('ErrorLog.init', () => ErrorLog.init(Store.i.root));
+      await step('WhatsApp.setRoot', () async => WhatsApp.setRoot(Store.i.root.path));
+    }
+    await step('ShareIntent.init', () async => ShareIntent.init());
     runApp(const LaqtaApp());
   }, (error, stack) {
     ErrorLog.record(error, stack, where: 'runZonedGuarded');
@@ -90,16 +108,28 @@ class LaqtaApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'لقطة',
-      debugShowCheckedModeBanner: false,
-      theme: T.theme(),
-      locale: const Locale('ar'),
-      builder: (ctx, child) => Material(
-        color: T.ink,
-        child: Directionality(textDirection: TextDirection.rtl, child: child ?? const SizedBox()),
-      ),
-      home: const HomeScreen(),
+    return AnimatedBuilder(
+      animation: AppSettings.i,
+      builder: (context, _) {
+        final ar = AppSettings.i.isArabic;
+        return MaterialApp(
+          title: 'لقطة',
+          debugShowCheckedModeBanner: false,
+          theme: buildTheme(Brightness.light),
+          darkTheme: buildTheme(Brightness.dark),
+          themeMode: AppSettings.i.mode,
+          locale: Locale(ar ? 'ar' : 'en'),
+          // الاتجاه بيتقلب مع اللغة، والألوان من الثيم (فاتح/غامق).
+          builder: (ctx, child) => Material(
+            color: Theme.of(ctx).scaffoldBackgroundColor,
+            child: Directionality(
+              textDirection: ar ? TextDirection.rtl : TextDirection.ltr,
+              child: child ?? const SizedBox(),
+            ),
+          ),
+          home: const HomeScreen(),
+        );
+      },
     );
   }
 }

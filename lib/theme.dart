@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 
 /// هوية «غرفة المونتاج»: مسرح غامق للفيديو + بيج للأدوات + أحمر أساسي واحد.
 class T {
-  static const ink = Color(0xFF17110F);
-  static const ink2 = Color(0xFF241A17);
-  static const red = Color(0xFFD7263D);
-  static const beige = Color(0xFFF6E9D8);
-  static const beigeDeep = Color(0xFFE7D3BA);
-  static const muted = Color(0xFF7A5F50);
+  // النظام المعتمد: أسود #111214 · أبيض #FFFFFF · أصفر #FFD84D.
+  static const ink = Color(0xFF111214);
+  static const ink2 = Color(0xFF1A1C1F);
+  static const red = Color(0xFFFFD84D); // الأصفر = لون الأكشن
+  static const beige = Color(0xFFF7F7F8);
+  static const beigeDeep = Color(0xFFE9EBEF);
+  static const muted = Color(0xFF6B7280);
 
   static const display = TextStyle(
     fontSize: 34,
@@ -46,6 +47,17 @@ class T {
         overlayColor: red.withValues(alpha: 0.15),
         trackHeight: 6,
       ),
+      // شكل أزرار واحد في كل التطبيق — الخط نفسه بتاع الثيم (مهم للعربي).
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        ),
+      ),
       snackBarTheme: const SnackBarThemeData(
         backgroundColor: beige,
         contentTextStyle: TextStyle(color: ink, fontWeight: FontWeight.w600),
@@ -72,11 +84,10 @@ class RedButton extends StatelessWidget {
       child: FilledButton(
         onPressed: enabled ? onTap : null,
         style: FilledButton.styleFrom(
-          backgroundColor: T.red,
-          disabledBackgroundColor: T.red.withValues(alpha: 0.35),
+          backgroundColor: T.ink,
+          disabledBackgroundColor: T.ink.withValues(alpha: 0.35),
           foregroundColor: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+          shape: const StadiumBorder(),
         ),
         child: busy
             ? const SizedBox(
@@ -101,7 +112,7 @@ class SoftButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fg = dark ? T.beige : T.ink;
-    final bg = dark ? const Color(0xFF2C211D) : T.beigeDeep;
+    final bg = dark ? T.ink2 : T.beigeDeep;
     return SizedBox(
       height: 50,
       width: double.infinity,
@@ -110,8 +121,7 @@ class SoftButton extends StatelessWidget {
         style: TextButton.styleFrom(
           backgroundColor: bg,
           foregroundColor: fg,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          shape: const StadiumBorder(),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if (icon != null) ...[Icon(icon, size: 20), const SizedBox(width: 8)],
@@ -133,5 +143,194 @@ class SheetTitle extends StatelessWidget {
       Text(text, style: T.h1),
       if (sub != null) ...[const SizedBox(height: 6), Text(sub!, style: T.small)],
     ]);
+  }
+}
+
+/// ألوان النظام البصري الجديد (فاتح/غامق) — مطابقة لملف التصميم.
+class Pal {
+  const Pal({
+    required this.bg,
+    required this.surface,
+    required this.surface2,
+    required this.text,
+    required this.muted,
+    required this.line,
+    required this.pill,
+    required this.onPill,
+    required this.accent,
+    required this.dark,
+  });
+
+  final Color bg, surface, surface2, text, muted, line, pill, onPill, accent;
+  final bool dark;
+
+  static const light = Pal(
+    bg: Color(0xFFFFFFFF),
+    surface: Color(0xFFF3F4F6),
+    surface2: Color(0xFFE9EBEF),
+    text: Color(0xFF111214),
+    muted: Color(0xFF6B7280),
+    line: Color(0xFFE5E7EB),
+    pill: Color(0xFF111214),
+    onPill: Color(0xFFFFFFFF),
+    accent: Color(0xFFFFD84D),
+    dark: false,
+  );
+
+  static const darkPal = Pal(
+    bg: Color(0xFF0E0F11),
+    surface: Color(0xFF1A1C1F),
+    surface2: Color(0xFF23262B),
+    text: Color(0xFFF7F7F8),
+    muted: Color(0xFF9BA1A9),
+    line: Color(0xFF26292E),
+    pill: Color(0xFFF7F7F8),
+    onPill: Color(0xFF0E0F11),
+    accent: Color(0xFFFFD84D),
+    dark: true,
+  );
+
+  static Pal of(BuildContext c) =>
+      Theme.of(c).brightness == Brightness.dark ? darkPal : light;
+}
+
+/// ثيم فاتح وثيم غامق — نفس النظام البصري اللي في التصميم.
+ThemeData buildTheme(Brightness b) {
+  final p = b == Brightness.dark ? Pal.darkPal : Pal.light;
+  final base = ThemeData(brightness: b, useMaterial3: true);
+  return base.copyWith(
+    scaffoldBackgroundColor: p.bg,
+    canvasColor: p.bg,
+    colorScheme: base.colorScheme.copyWith(
+      primary: p.pill,
+      onPrimary: p.onPill,
+      secondary: p.accent,
+      surface: p.surface,
+      onSurface: p.text,
+    ),
+    textTheme: base.textTheme.apply(bodyColor: p.text, displayColor: p.text),
+    appBarTheme: AppBarTheme(
+      backgroundColor: p.bg,
+      foregroundColor: p.text,
+      elevation: 0,
+      surfaceTintColor: Colors.transparent,
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: p.pill,
+        foregroundColor: p.onPill,
+        textStyle: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: p.text,
+        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+      ),
+    ),
+    dividerColor: p.line,
+  );
+}
+
+/// الزر الأساسي بلون الأكشن (أصفر) — pill بنص أسود.
+class AccentButton extends StatelessWidget {
+  const AccentButton(this.label, {super.key, this.onTap, this.icon, this.busy = false});
+  final String label;
+  final VoidCallback? onTap;
+  final IconData? icon;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null && !busy;
+    return SizedBox(
+      height: 54,
+      width: double.infinity,
+      child: FilledButton(
+        onPressed: enabled ? onTap : null,
+        style: FilledButton.styleFrom(
+          backgroundColor: T.red,
+          foregroundColor: T.ink,
+          disabledBackgroundColor: T.red.withValues(alpha: 0.4),
+          shape: const StadiumBorder(),
+        ),
+        child: busy
+            ? const SizedBox(
+                height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: T.ink))
+            : Row(mainAxisSize: MainAxisSize.min, children: [
+                if (icon != null) ...[Icon(icon, size: 20), const SizedBox(width: 8)],
+                Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+              ]),
+      ),
+    );
+  }
+}
+
+/// زر pill ثانوي بالنظام الجديد (سطح رمادي/غامق، نص عادي).
+class PillButton extends StatelessWidget {
+  const PillButton(this.label, {super.key, this.onTap, this.icon, this.active = false});
+  final String label;
+  final VoidCallback? onTap;
+  final IconData? icon;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final bg = active ? p.pill : p.surface;
+    final fg = active ? p.onPill : p.text;
+    return SizedBox(
+      height: 46,
+      child: TextButton(
+        onPressed: onTap,
+        style: TextButton.styleFrom(
+          backgroundColor: bg,
+          foregroundColor: fg,
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+          if (icon != null) ...[const SizedBox(width: 6), Icon(icon, size: 18, color: fg)],
+        ]),
+      ),
+    );
+  }
+}
+
+/// الزر الأساسي في النظام الجديد: pill كامل العرض، أسود في الفاتح وأبيض في الغامق.
+class PillPrimary extends StatelessWidget {
+  const PillPrimary(this.label, {super.key, this.onTap, this.icon, this.busy = false});
+  final String label;
+  final VoidCallback? onTap;
+  final IconData? icon;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final enabled = onTap != null && !busy;
+    return SizedBox(
+      height: 56,
+      width: double.infinity,
+      child: FilledButton(
+        onPressed: enabled ? onTap : null,
+        style: FilledButton.styleFrom(
+          backgroundColor: p.pill,
+          foregroundColor: p.onPill,
+          disabledBackgroundColor: p.pill.withValues(alpha: 0.35),
+          shape: const StadiumBorder(),
+        ),
+        child: busy
+            ? SizedBox(
+                height: 22,
+                width: 22,
+                child: CircularProgressIndicator(strokeWidth: 2.4, color: p.onPill))
+            : Row(mainAxisSize: MainAxisSize.min, children: [
+                Text(label, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                if (icon != null) ...[const SizedBox(width: 8), Icon(icon, size: 20)],
+              ]),
+      ),
+    );
   }
 }

@@ -1,0 +1,73 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+
+import 'text_overlay.dart';
+
+/// طبقة النصوص كصورة PNG شفافة بمقاس الإخراج — **مصدر واحد** للرسم:
+/// المعاينة بتعرض نفس الصورة، وffmpeg بيركّبها بـoverlay على الفيديو/الصورة.
+/// فمفيش drawtext ولا رسترة تانية، والفرق بين المعاينة والناتج = صفر.
+class TextOverlay {
+  /// نفس الخط المستخدم في الستيكر (Cairo مضمّن في pubspec).
+  static const fontFamily = 'Cairo';
+
+  static const int outSize = 512;
+
+  static TextPainter _painter(StickerText t, double size, {bool stroke = false}) {
+    final fs = (t.size * size).clamp(4.0, size);
+    final style = TextStyle(
+      fontFamily: fontFamily,
+      fontWeight: FontWeight.w900,
+      fontSize: fs,
+      height: 1.1,
+      foreground: stroke
+          ? (Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = (fs / 7).clamp(1.0, 8.0)
+            ..color = const Color(0xFF000000))
+          : null,
+      color: stroke ? null : t.color,
+    );
+    return TextPainter(
+      text: TextSpan(text: t.text, style: style),
+      textDirection: t.isArabic ? TextDirection.rtl : TextDirection.ltr,
+      textAlign: TextAlign.center,
+    )..layout();
+  }
+
+  /// بيرسم النصوص على canvas بمقاس [size] — الحجم والموضع نسبة من المقاس،
+  /// فالشكل واحد على أي مقاس (معاينة أو ٥١٢).
+  static void paint(Canvas canvas, Size size, List<StickerText> texts) {
+    for (final t in texts) {
+      if (t.text.trim().isEmpty) continue;
+      final fill = _painter(t, size.width);
+      final offset = Offset(
+          t.pos.dx * size.width - fill.width / 2, t.pos.dy * size.height - fill.height / 2);
+      if (t.outline) {
+        _painter(t, size.width, stroke: true).paint(canvas, offset);
+      }
+      fill.paint(canvas, offset);
+    }
+  }
+
+  /// صورة شفافة [size]×[size] بالنصوص.
+  static Future<ui.Image?> image(List<StickerText> texts, {int w = outSize, int h = outSize}) async {
+    final real = texts.where((t) => t.text.trim().isNotEmpty).toList();
+    if (real.isEmpty) return null;
+    final rec = ui.PictureRecorder();
+    paint(Canvas(rec), Size(w.toDouble(), h.toDouble()), real);
+    return rec.endRecording().toImage(w, h);
+  }
+
+  /// نفس الصورة على القرص — ده اللي ffmpeg بيركّبه.
+  static Future<String?> pngFile(List<StickerText> texts, String path,
+      {int w = outSize, int h = outSize}) async {
+    final img = await image(texts, w: w, h: h);
+    if (img == null) return null;
+    final data = await img.toByteData(format: ui.ImageByteFormat.png);
+    if (data == null) return null;
+    File(path).writeAsBytesSync(data.buffer.asUint8List());
+    return path;
+  }
+}

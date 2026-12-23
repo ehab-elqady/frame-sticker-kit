@@ -23,7 +23,15 @@ void main() {
       // ١) حزمة جديدة
       await tester.pumpWidget(MaterialApp(
         theme: T.theme(),
-        home: SaveSheet(webpPath: webp1.path, opusPath: null, durationMs: 2000),
+        home: Scaffold(
+          body: SaveSheet(
+            webpPath: webp1.path,
+            opusPath: null,
+            durationMs: 2000,
+            onSaved: (_) {},
+            onCancel: () {},
+          ),
+        ),
       ));
       await tester.pump();
       await tester.enterText(find.byType(TextField).first, 'حزمة الاختبار');
@@ -39,7 +47,15 @@ void main() {
       // ٢) نفس الحزمة
       await tester.pumpWidget(MaterialApp(
         theme: T.theme(),
-        home: SaveSheet(webpPath: webp2.path, opusPath: null, durationMs: 1500),
+        home: Scaffold(
+          body: SaveSheet(
+            webpPath: webp2.path,
+            opusPath: null,
+            durationMs: 1500,
+            onSaved: (_) {},
+            onCancel: () {},
+          ),
+        ),
       ));
       await tester.pump();
       await tester.tap(find.widgetWithText(InkWell, 'حزمة الاختبار').first);

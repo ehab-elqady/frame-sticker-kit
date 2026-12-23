@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:path_provider/path_provider.dart';
 
 import 'models.dart';
@@ -18,8 +19,15 @@ class Store {
   /// للتستات: مسار بديل بدل مجلد التطبيق.
   String? rootOverride;
 
+  /// على الويب مفيش ملفات — بنشتغل في الذاكرة بس (الويب للمعاينة والتصميم).
+  bool get onWeb => kIsWeb;
+
   Future<void> init() async {
     if (_ready) return;
+    if (kIsWeb) {
+      _ready = true; // مفيش قرص على الويب
+      return;
+    }
     final docs = rootOverride == null
         ? await getApplicationDocumentsDirectory()
         : Directory(rootOverride!);
@@ -41,11 +49,13 @@ class Store {
   }
 
   Future<void> save() async {
+    if (kIsWeb) return;
     final f = File('${root.path}/packs.json');
     await f.writeAsString(jsonEncode(packs.map((p) => p.toJson()).toList()));
   }
 
   Directory packDir(Pack p) {
+    if (kIsWeb) return Directory('');
     final d = Directory('${root.path}/${p.id}');
     if (!d.existsSync()) d.createSync(recursive: true);
     return d;

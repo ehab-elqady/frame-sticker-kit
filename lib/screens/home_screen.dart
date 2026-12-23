@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../main.dart';
 import '../share_intent.dart';
 import '../models.dart';
 import '../store.dart';
@@ -8,6 +7,8 @@ import '../theme.dart';
 import 'pack_screen.dart';
 import 'editor_screen.dart';
 import 'logs_screen.dart';
+import '../i18n.dart';
+import 'settings_screen.dart';
 import 'pick_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -62,12 +63,19 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final p = Pal.of(context);
     final packs = Store.i.packs;
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: T.ink,
+        backgroundColor: p.bg,
         elevation: 0,
         actions: [
+          IconButton(
+            tooltip: tr('settings'),
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => Navigator.of(context)
+                .push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
+          ),
           IconButton(
             tooltip: 'آخر الأخطاء',
             icon: const Icon(Icons.bug_report_outlined),
@@ -75,11 +83,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 .push(MaterialPageRoute(builder: (_) => const LogsScreen())),
           ),
         ],
-        title: const Column(
+        title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('لقطة', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
-            Text('ستيكر متحرك بصوت من فيديو · $appVersion', style: T.onDarkSmall),
+            Text('لقطة',
+                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: p.text)),
+            Text('ستيكر متحرك بصوت من فيديو',
+                style: TextStyle(fontSize: 12, color: p.muted)),
           ],
         ),
       ),
@@ -92,7 +102,7 @@ class _HomeScreenState extends State<HomeScreen> {
               itemBuilder: (_, i) => _PackTile(pack: packs[i], onChanged: _refresh),
             ),
       bottomSheet: Container(
-        color: T.ink,
+        color: p.bg,
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
         child: RedButton('ستيكر جديد', icon: Icons.add, onTap: _newSticker),
       ),
@@ -100,6 +110,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _empty() {
+    final p = Pal.of(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -117,12 +128,13 @@ class _HomeScreenState extends State<HomeScreen> {
               child: const Icon(Icons.movie_filter_outlined, color: T.red, size: 44),
             ),
             const SizedBox(height: 20),
-            const Text('لسه مفيش حزم', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: T.beige)),
+            Text('لسه مفيش حزم',
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: p.text)),
             const SizedBox(height: 8),
-            const Text(
-              'اختار فيديو من جهازك، اقصّ ١٠ ثواني، واعمل ستيكر بصوت يشتغل جوه واتساب.',
+            Text(
+              'اختار فيديو من جهازك، اقصّ 10 ثواني، واعمل ستيكر بصوت يشتغل جوه واتساب.',
               textAlign: TextAlign.center,
-              style: T.onDarkSmall,
+              style: TextStyle(fontSize: 13, height: 1.45, color: p.muted),
             ),
           ],
         ),
@@ -139,8 +151,9 @@ class _PackTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cover = pack.stickers.isEmpty ? null : Store.i.stickerFile(pack, pack.stickers.first);
+    final p = Pal.of(context);
     return Material(
-      color: T.ink2,
+      color: p.surface,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -159,8 +172,8 @@ class _PackTile extends StatelessWidget {
                   height: 64,
                   width: 64,
                   child: cover != null && cover.existsSync()
-                      ? Image.file(cover, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _ph())
-                      : _ph(),
+                      ? Image.file(cover, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _ph(context))
+                      : _ph(context),
                 ),
               ),
               const SizedBox(width: 12),
@@ -169,15 +182,16 @@ class _PackTile extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(pack.name,
-                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: T.beige),
+                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: p.text),
                         overflow: TextOverflow.ellipsis),
                     const SizedBox(height: 4),
-                    Text('${pack.count} ستيكر · إصدار ${pack.imageDataVersion}', style: T.onDarkSmall),
+                    Text('${pack.count} ستيكر · إصدار ${pack.imageDataVersion}',
+                        style: TextStyle(fontSize: 12, color: p.muted)),
                   ],
                 ),
               ),
               Icon(pack.canExport ? Icons.check_circle : Icons.error_outline,
-                  color: pack.canExport ? T.beige : T.red, size: 22),
+                  color: pack.canExport ? p.text : p.accent, size: 22),
             ],
           ),
         ),
@@ -185,5 +199,8 @@ class _PackTile extends StatelessWidget {
     );
   }
 
-  Widget _ph() => Container(color: T.beigeDeep, child: const Icon(Icons.image_outlined, color: T.muted));
+  Widget _ph(BuildContext context) {
+    final p = Pal.of(context);
+    return Container(color: p.surface2, child: Icon(Icons.image_outlined, color: p.muted));
+  }
 }

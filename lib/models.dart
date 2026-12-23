@@ -5,21 +5,25 @@ class Sticker {
     required this.id,
     required this.webp,
     this.opus,
-    this.emoji = '😀',
+    this.emojis = const ['😀'],
     this.durationMs = 0,
   });
 
   final String id;
   String webp;
   String? opus;
-  String emoji;
+  /// لحد ٣ إيموجي — واتساب بيستخدمها للبحث، وبتتبعت للـprovider مفصولة بفاصلة.
+  List<String> emojis;
+
+  String get emojiCsv => emojis.take(3).join(',');
   int durationMs;
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'webp': webp,
         'opus': opus,
-        'emoji': emoji,
+        'emoji': emojiCsv,
+        'emojis': emojis.take(3).toList(),
         'durationMs': durationMs,
       };
 
@@ -27,7 +31,8 @@ class Sticker {
         id: j['id'] as String,
         webp: j['webp'] as String,
         opus: j['opus'] as String?,
-        emoji: (j['emoji'] as String?) ?? '😀',
+        emojis: (j['emojis'] as List?)?.map((e) => e.toString()).toList() ??
+            ((j['emoji'] as String?)?.split(',') ?? const ['😀']),
         durationMs: (j['durationMs'] as int?) ?? 0,
       );
 }

@@ -9,6 +9,7 @@ class ShareIntent {
   static final ValueNotifier<Map<String, String>?> latest = ValueNotifier(null);
 
   static void init() {
+    if (kIsWeb) return; // قناة المشاركة مش موجودة على الويب
     _ch.setMethodCallHandler((call) async {
       if (call.method == 'shared' && call.arguments is Map) {
         latest.value = Map<String, String>.from(

@@ -8,12 +8,21 @@ import '../models.dart';
 import '../store.dart';
 import '../theme.dart';
 
-/// شاشة الحفظ — Scaffold كامل (مش Container عايم) عشان متطلعش سودا.
+/// جسم الحفظ — بيتعرض جوه نفس Scaffold المحرر. مفيش Scaffold ولا Navigator هنا خالص.
 class SaveSheet extends StatefulWidget {
-  const SaveSheet({super.key, required this.webpPath, required this.opusPath, required this.durationMs});
+  const SaveSheet({
+    super.key,
+    required this.webpPath,
+    required this.opusPath,
+    required this.durationMs,
+    required this.onSaved,
+    required this.onCancel,
+  });
   final String webpPath;
   final String? opusPath;
   final int durationMs;
+  final void Function(Pack pack) onSaved;
+  final VoidCallback onCancel;
 
   @override
   State<SaveSheet> createState() => _SaveSheetState();
@@ -23,6 +32,7 @@ class _SaveSheetState extends State<SaveSheet> {
   Pack? _target;
   final _name = TextEditingController(text: 'حزمة جديدة');
   bool _busy = false;
+  String _err = '';
 
   @override
   void dispose() {
@@ -31,8 +41,6 @@ class _SaveSheetState extends State<SaveSheet> {
   }
 
   Future<void> _save() async {
-    final nav = Navigator.of(context);
-    final messenger = ScaffoldMessenger.of(context);
     setState(() => _busy = true);
     try {
       final pack = _target ??
@@ -66,34 +74,37 @@ class _SaveSheetState extends State<SaveSheet> {
       await Store.i.bumpVersion(pack);
       if (!mounted) return;
       setState(() => _busy = false);
-      // بنرجع للرئيسية، وبعدها بنستخدم الـmessenger اللي اتقفل قبل القفل — مش الـcontext الميت.
-      nav.popUntil((r) => r.isFirst);
-      messenger.showSnackBar(
-        SnackBar(content: Text('تمت الإضافة إلى «${pack.name}» · ${pack.count} ستيكر')),
-      );
+      widget.onSaved(pack); // مفيش تنقّل — الأب هو اللي بيغيّر الحالة
     } catch (e, st) {
       ErrorLog.record(e, st, where: 'SaveSheet._save');
       if (!mounted) return;
-      setState(() => _busy = false);
-      messenger.showSnackBar(SnackBar(content: Text('الحفظ فشل: $e')));
+      setState(() {
+        _busy = false;
+        _err = 'الحفظ فشل: $e';
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final packs = Store.i.packs;
-    return Scaffold(
-      backgroundColor: T.beige,
-      appBar: AppBar(
-        backgroundColor: T.beige,
-        foregroundColor: T.ink,
-        elevation: 0,
-        title: const Text('حفظ في حزمة', style: TextStyle(color: T.ink, fontWeight: FontWeight.w800)),
-      ),
-      body: ListView(
+    return Container(
+      key: const Key('save-view'),
+      color: T.beige,
+      child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
-          const Text('كل حزمة لازم ٣ ستيكرات على الأقل عشان تتصدّر لواتساب.', style: T.small),
+          Row(children: [
+            IconButton(
+              onPressed: _busy ? null : widget.onCancel,
+              icon: const Icon(Icons.arrow_back, color: T.ink),
+              tooltip: 'رجوع',
+            ),
+            const SizedBox(width: 4),
+            const Text('حفظ في حزمة',
+                style: TextStyle(color: T.ink, fontWeight: FontWeight.w800, fontSize: 18)),
+          ]),
+          const Text('كل حزمة لازم 3 ستيكرات على الأقل عشان تتصدّر لواتساب.', style: T.small),
           const SizedBox(height: 14),
           ...packs.map((p) {
             final sel = _target?.id == p.id;
@@ -142,6 +153,10 @@ class _SaveSheetState extends State<SaveSheet> {
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
               ),
             ),
+          ],
+          if (_err.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(_err, style: const TextStyle(color: T.red, fontSize: 13)),
           ],
           const SizedBox(height: 18),
           RedButton('حفظ', busy: _busy, onTap: _busy ? null : _save),

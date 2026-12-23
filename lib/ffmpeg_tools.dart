@@ -1,10 +1,14 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:ffmpeg_kit_flutter_new_full/ffmpeg_kit.dart';
+import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:ffmpeg_kit_flutter_new_full/ffprobe_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_full/return_code.dart';
 
 import 'crop.dart';
+import 'text_overlay.dart';
 
 /// كل أرقام واتساب هنا مأخوذة من مستنداتهم الرسمية.
 class Wa {
@@ -55,20 +59,29 @@ class FfmpegTools {
     return ReturnCode.isSuccess(rc) ? outPath : null;
   }
 
+  /// سلسلة فلاتر drawtext لكل النصوص — دالة نقيّة عشان تتختبر من غير ffmpeg.
+  static String drawChain(List<StickerText> texts, int outSize, String? fontFile) {
+    final list = texts.where((t) => t.text.trim().isNotEmpty).take(StickerText.maxCount);
+    if (list.isEmpty) return '';
+    return list.map((t) => ',${t.toDrawtext(outSize: outSize, fontFile: fontFile)}').join();
+  }
+
   /// ستيكر متحرك ٥١٢×٥١٢ WebP، ونحاول نفضل تحت ٥٠٠ ك.ب بتقليل الجودة ثم الإطارات.
   static Future<String?> buildSticker({
     required String input,
     required int startMs,
     required int durationMs,
-    required CropRect crop,
+    required CropBox crop,
     required int srcWidth,
     required int srcHeight,
     required String outPath,
+    String? overlayPath,
+    bool whiteStroke = false,
     void Function(String msg)? onLog,
   }) async {
     if (disabled) return null;
-    final r = crop.toPixels(srcWidth, srcHeight);
-    onLog?.call('قص ${r.w}x${r.h} من (${r.x},${r.y})');
+    final b = crop;
+    onLog?.call('قص ${b.w}x${b.h} من (${b.x},${b.y})');
     final secs = (durationMs / 1000).toStringAsFixed(3);
     final start = (startMs / 1000).toStringAsFixed(3);
 
@@ -81,12 +94,119 @@ class FfmpegTools {
       final q = attempt[0], fps = attempt[1];
       onLog?.call('بنجرّب جودة $q و$fps إطار/ث');
       final cmd = '-y -ss $start -t $secs -i "$input" '
-          '-vf "crop=${r.w}:${r.h}:${r.x}:${r.y},scale=${Wa.stickerSize}:${Wa.stickerSize}:flags=lanczos,setsar=1,fps=$fps" '
+          '${overlayPath == null ? '' : '-loop 1 -i "$overlayPath" '}'
+          '-filter_complex "${_vf(b, overlayPath, fps: fps, whiteStroke: whiteStroke)}" -map "[v]" '
           '-c:v libwebp_anim -lossless 0 -q:v $q -compression_level 4 -loop 0 -an "$outPath"';
       final s = await FFmpegKit.execute(cmd);
       final rc = await s.getReturnCode();
       if (!ReturnCode.isSuccess(rc)) {
         onLog?.call('الترميز فشل');
+        return null;
+      }
+      final f = File(outPath);
+      if (!f.existsSync()) return null;
+      if (f.lengthSync() <= Wa.stickerMaxBytes) return outPath;
+      onLog?.call('الحجم ${(f.lengthSync() / 1024).round()} ك.ب — بنقلّل');
+    }
+    return null;
+  }
+
+  /// أبعاد الصورة الحرة: أطول ضلع ١٢٨٠ (ثابت، مش إعداد).
+  static ({int w, int h}) freePngSize(CropBox b, {int maxSide = 1280}) {
+    final w = math.max(1, b.w), h = math.max(1, b.h);
+    if (w >= h) return (w: maxSide, h: math.max(1, (maxSide * h / w).round()));
+    return (w: math.max(1, (maxSide * w / h).round()), h: maxSide);
+  }
+
+  /// أمر PNG حر بالمقاس — دالة نقيّة عشان تتختبر.
+  static String freePngCommand({
+    required String input,
+    required CropBox crop,
+    required String outPath,
+    String? overlayPath,
+    int maxSide = 1280,
+  }) {
+    final b = crop;
+    final s = freePngSize(b, maxSide: maxSide);
+    return '-y -i "$input" ${overlayPath == null ? '' : '-i "$overlayPath" '}-frames:v 1 '
+        '-filter_complex "${_vf(b, overlayPath, outW: s.w, outH: s.h)}" -map "[v]" '
+        '-c:v png -pix_fmt rgba "$outPath"';
+  }
+
+  /// تصدير PNG حر (بشفافية لو فيه حشو).
+  static Future<String?> exportFreePng({
+    required String input,
+    required CropBox crop,
+    required String outPath,
+    String? overlayPath,
+    int maxSide = 1280,
+  }) async {
+    if (disabled) return null;
+    final cmd = freePngCommand(
+        input: input, crop: crop, outPath: outPath, overlayPath: overlayPath, maxSide: maxSide);
+    final s = await FFmpegKit.execute(cmd);
+    final rc = await s.getReturnCode();
+    if (!ReturnCode.isSuccess(rc)) return null;
+    return File(outPath).existsSync() ? outPath : null;
+  }
+
+  /// سلسلة الفلاتر: قص ← تحجيم ← (تركيب طبقة النص). نفس الأرقام اللي المعاينة حسبتها.
+  static String _vf(CropBox b, String? overlayPath,
+      {int? fps, bool whiteStroke = false, int? outW, int? outH}) {
+    final ow = outW ?? Wa.stickerSize, oh = outH ?? Wa.stickerSize;
+    // حشو شفاف لو المستطيل خارج الفيديو — بالمعادلات عشان يشتغل على أي مصدر.
+    final pl = b.x < 0 ? -b.x : 0;
+    final pt = b.y < 0 ? -b.y : 0;
+    final pad = 'pad=iw+$pl+max(0\\,${b.x + b.w}-iw):ih+$pt+max(0\\,${b.y + b.h}-ih):$pl:$pt:color=#00000000@0,';
+    final scale = whiteStroke && ow == Wa.stickerSize && oh == Wa.stickerSize
+        // الحداية البيضا الموصى بيها في توثيق واتساب: ٨px حوالين الستيكر.
+        ? 'scale=${Wa.stickerSize - 16}:${Wa.stickerSize - 16}:flags=lanczos,'
+            'pad=${Wa.stickerSize}:${Wa.stickerSize}:8:8:color=white'
+        : 'scale=$ow:$oh:flags=lanczos';
+    final base = 'format=rgba,${pad}crop=${b.w}:${b.h}:${b.x + pl}:${b.y + pt},$scale,setsar=1';
+    final tail = fps == null ? '' : ',fps=$fps';
+    if (overlayPath == null) return '[0:v]$base$tail[v]';
+    return '[0:v]$base[b];[1:v]scale=$ow:$oh[o];'
+        '[b][o]overlay=0:0:format=auto$tail[v]';
+  }
+
+  /// أمر ستيكر ثابت من صورة — دالة نقيّة عشان تتختبر من غير ffmpeg.
+  static String imageStickerCommand({
+    required String input,
+    required CropBox crop,
+    required String outPath,
+    String? overlayPath,
+    bool whiteStroke = false,
+    int q = 85,
+  }) {
+    final b = crop;
+    return '-y -i "$input" ${overlayPath == null ? '' : '-i "$overlayPath" '}-frames:v 1 '
+        '-filter_complex "${_vf(b, overlayPath, whiteStroke: whiteStroke)}" -map "[v]" '
+        '-c:v libwebp -lossless 0 -q:v $q -compression_level 4 -map_metadata -1 "$outPath"';
+  }
+
+  /// ستيكر ثابت (صورة) — بنجرّب جودات لحد ما ينزل تحت ٥٠٠ ك.ب.
+  static Future<String?> buildImageSticker({
+    required String input,
+    required CropBox crop,
+    required String outPath,
+    String? overlayPath,
+    bool whiteStroke = false,
+    void Function(String msg)? onLog,
+  }) async {
+    if (disabled) return null;
+    for (final q in const [85, 70, 55, 40]) {
+      final cmd = imageStickerCommand(
+          input: input,
+          crop: crop,
+          outPath: outPath,
+          overlayPath: overlayPath,
+          whiteStroke: whiteStroke,
+          q: q);
+      final s = await FFmpegKit.execute(cmd);
+      final rc = await s.getReturnCode();
+      if (!ReturnCode.isSuccess(rc)) {
+        onLog?.call('ترميز الصورة فشل');
         return null;
       }
       final f = File(outPath);
@@ -135,11 +255,10 @@ class FfmpegTools {
   static Future<(String?, int)> previewFrame({
     required String input,
     required int atMs,
-    required CropRect crop,
+    required CropBox crop,
     required int srcWidth,
     required int srcHeight,
     required String outPath,
-    int size = 512,
   }) async {
     if (disabled) return (null, 0);
     final prev = _activePreviewId;
@@ -147,11 +266,10 @@ class FfmpegTools {
       await FFmpegKit.cancel(prev); // ألغي الطلب القديم قبل الجديد
       _activePreviewId = null;
     }
-    final r = crop.toPixels(srcWidth, srcHeight);
+    final b = crop;
     final at = (atMs / 1000).toStringAsFixed(3);
     final cmd = '-y -ss $at -i "$input" -frames:v 1 '
-        '-vf "crop=${r.w}:${r.h}:${r.x}:${r.y},scale=$size:$size:flags=lanczos,setsar=1" '
-        '"$outPath"';
+        '-filter_complex "${_vf(b, null)}" -map "[v]" "$outPath"';
     final sw = Stopwatch()..start();
     final session = await FFmpegKit.executeAsync(cmd);
     _activePreviewId = session.getSessionId();
@@ -162,6 +280,25 @@ class FfmpegTools {
     if (!ReturnCode.isSuccess(rc)) return (null, ms);
     final f = File(outPath);
     return (f.existsSync() ? outPath : null, ms);
+  }
+
+  /// خط عربي جوه التطبيق — بنطلّعه لملف مؤقت مرة واحدة عشان drawtext يلاقيه.
+  static String? _fontPath;
+  static Future<String?> stickerFontPath() async {
+    if (disabled) return null;
+    if (_fontPath != null && File(_fontPath!).existsSync()) return _fontPath;
+    try {
+      final tmp = await getTemporaryDirectory();
+      final f = File('${tmp.path}/sticker_font_bold.ttf');
+      if (!f.existsSync()) {
+        final data = await rootBundle.load('assets/fonts/Cairo-Bold.ttf');
+        await f.writeAsBytes(data.buffer.asUint8List(), flush: true);
+      }
+      _fontPath = f.path;
+      return _fontPath;
+    } catch (_) {
+      return null;
+    }
   }
 
   /// صوت مونو ٤٨ك بصيغة opus، وبعد loudnorm بنملأ أي فراغات في التوقيتات.
@@ -187,7 +324,7 @@ class FfmpegTools {
     final f = File(outPath);
     if (!f.existsSync()) return null;
     if (f.lengthSync() > Wa.soundMaxBytes) {
-      onLog?.call('الصوت أكبر من ٢٥٦ ك.ب');
+      onLog?.call('الصوت أكبر من 256 ك.ب');
       return null;
     }
     return outPath;

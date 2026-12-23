@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' as ui;
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
@@ -7,28 +9,57 @@ import 'package:video_player/video_player.dart';
 
 import '../crop.dart';
 import '../ffmpeg_tools.dart';
+import '../i18n.dart';
+import '../text_overlay.dart';
+import '../text_png.dart';
 import '../theme.dart';
+import '../widgets/sticker_result.dart';
+import '../widgets/text_layer.dart';
+import '../widgets/text_panel.dart';
 import '../widgets/trim_bar.dart';
-import 'preview_screen.dart';
+import 'save_sheet.dart';
 
 /// محرر بسيط: فيديو فوق، شريط زمني بمصغّرات ومقبضين تحت، وزرار واحد للتالي.
 class EditorScreen extends StatefulWidget {
-  const EditorScreen({super.key, required this.videoPath});
-  final String videoPath;
+  const EditorScreen(
+      {super.key, this.videoPath, this.imagePath, this.testSave, this.testVideoStill, this.testThumbs})
+      : assert(videoPath != null || imagePath != null);
+
+  /// فيديو (ستيكر متحرك) أو صورة (ستيكر ثابت) — واحد منهم على الأقل.
+  final String? videoPath;
+  final String? imagePath;
+
+  /// الصورة الثابتة بتتحوّل ستيكر ثابت من غير صوت.
+  bool get isImage => imagePath != null;
+
+  /// للاختبار بس: صورة بتحل مكان مشغّل الفيديو (المشغّل مش متاح في التست)،
+  /// ومصغّرات جاهزة بدل ما ffmpeg يولّدها. الشكل نفسه هو شاشة الفيديو الحقيقية.
+  final String? testVideoStill;
+  final List<String>? testThumbs;
+
+  /// للاختبار بس: بيدوس «حفظ» فيولّد نتيجة وهمية من غير فيديو ولا ffmpeg.
+  final Future<({String webp, String? frame, String? opus, int ms, String note})> Function()? testSave;
 
   @override
-  State<EditorScreen> createState() => _EditorScreenState();
+  State<EditorScreen> createState() => EditorScreenState();
 }
 
-class _EditorScreenState extends State<EditorScreen> {
+class EditorScreenState extends State<EditorScreen> {
+  bool get _isImage => widget.isImage;
+  String get _path => widget.imagePath ?? widget.videoPath!;
+
   VideoPlayerController? _c;
   MediaInfo? _info;
   bool _ready = false;
   bool _hasAudio = false;
-  bool _muted = false;
   bool _busy = false;
   bool _advanced = false;
   String _progress = '';
+
+  // كل الشاشات جوه نفس الـScaffold: تعديل ← نتيجة ← حفظ ← تم. مفيش Navigator.push خالص.
+  String _mode = 'edit';
+  ({String webp, String? frame, String? opus, int ms, String note})? _res;
+  String _savedMsg = '';
 
   List<File> _thumbs = const [];
   Duration _start = Duration.zero;
@@ -39,20 +70,74 @@ class _EditorScreenState extends State<EditorScreen> {
   double _cropSize = 1.0;
   double _cx = 0.0;
   double _cy = 0.0;
+  /// قص حر: مستطيل بنسبة يختارها المستخدم، وممكن يخرج بره الفيديو (حشو شفاف).
+  bool _free = false;
+  double _aspect = 1.0; // العرض ÷ الارتفاع
 
-  static const _fps = 15;
+  // نصوص الستيكر: لحد ٣، كل واحد لونه وحجمه وحدوده وموضعه.
+  final List<StickerText> _texts = [];
+  int _sel = -1;
+  bool _showText = false;
+  /// طبقة النص كصورة شفافة — نفس البكسلات في المعاينة والتصدير.
+  ui.Image? _textImg;
+  Offset? _gStartPos;
+  double? _gStartSize;
+  Offset _gAccum = Offset.zero;
+  final TextEditingController _textCtrl = TextEditingController();
+
+  /// ألوان النص المتاحة — نفس باليت التصميم.
+
   static const _maxMs = 10000;
 
   @override
   void initState() {
     super.initState();
+    if (widget.testSave != null) {
+      _ready = true; // مسار اختبار: مفيش فيديو
+      return;
+    }
     _init();
   }
 
+  /// الاختبار بيدوس الزرار ده — وبيمشي على نفس مسار الحفظ الحقيقي بعد التوليد.
+  Future<void> _testTapSave() async {
+    final r = await widget.testSave!();
+    if (!mounted) return;
+    setState(() {
+      _res = r;
+      _mode = 'result';
+    });
+  }
+
   Future<void> _init() async {
-    final info = await FfmpegTools.probe(widget.videoPath);
-    final hasAudio = await FfmpegTools.hasAudio(widget.videoPath);
-    final c = VideoPlayerController.file(File(widget.videoPath));
+    if (widget.testVideoStill != null) {
+      // مسار التست: نفس شاشة الفيديو، بس بصورة ثابتة ومصغّرات جاهزة.
+      setState(() {
+        _info = MediaInfo(9000, 720, 1280);
+        _ready = true;
+        _hasAudio = true;
+        _start = Duration.zero;
+        _end = const Duration(milliseconds: 9000);
+        _thumbs = (widget.testThumbs ?? const <String>[]).map((p) => File(p)).toList();
+      });
+      return;
+    }
+    if (_isImage) {
+      final info = await FfmpegTools.probe(_path);
+      if (!mounted) return;
+      setState(() {
+        _info = info;
+        _ready = true;
+        _hasAudio = false;
+        _start = Duration.zero;
+        _end = const Duration(milliseconds: 1);
+      });
+      _schedulePreview();
+      return;
+    }
+    final info = await FfmpegTools.probe(_path);
+    final hasAudio = await FfmpegTools.hasAudio(_path);
+    final c = VideoPlayerController.file(File(_path));
     await c.initialize();
     final totalMs = info?.durationMs ?? c.value.duration.inMilliseconds;
     final endMs = totalMs > _maxMs ? _maxMs : totalMs;
@@ -70,7 +155,7 @@ class _EditorScreenState extends State<EditorScreen> {
     final tmp = await getTemporaryDirectory();
     final dir = Directory('${tmp.path}/thumbs_${DateTime.now().millisecondsSinceEpoch}')
       ..createSync(recursive: true);
-    final paths = await FfmpegTools.thumbnails(widget.videoPath, dir.path, 8, totalMs / 1000);
+    final paths = await FfmpegTools.thumbnails(_path, dir.path, 8, totalMs / 1000);
     if (!mounted) return;
     setState(() => _thumbs = paths.map((p) => File(p)).toList());
 
@@ -92,82 +177,50 @@ class _EditorScreenState extends State<EditorScreen> {
 
   @override
   void dispose() {
-    _debounce?.cancel();
+    _textCtrl.dispose();
     _c?.removeListener(_tick);
     _c?.dispose();
     super.dispose();
   }
 
   Duration get _duration => _end - _start;
-  int get _frames => ((_duration.inMilliseconds / 1000) * _fps).round().clamp(1, 100000);
 
   /// أبعاد الفيديو زي ما بيتعرض فعلًا (بعد الدوران).
   int get _videoW => _c?.value.size.width.round() ?? _info?.width ?? 1;
   int get _videoH => _c?.value.size.height.round() ?? _info?.height ?? 1;
 
-  ({double dw, double dh, double left, double top, double side}) _geom(double boxW, double boxH) {
+  /// مستطيل القص على الشاشة (بكسل عرض) — أساس واحد للمعاينة والتصدير.
+  ({double dw, double dh, double left, double top, double w, double h}) _geom(
+      double boxW, double boxH) {
     final vw = _videoW.toDouble(), vh = _videoH.toDouble();
     final scale = (boxW / vw).clamp(0.0, boxH / vh);
     final dw = vw * scale, dh = vh * scale;
-    final side = _cropSize * (dw < dh ? dw : dh);
-    final maxX = dw - side, maxY = dh - side;
-    return (dw: dw, dh: dh, left: (maxX / 2) * (1 + _cx), top: (maxY / 2) * (1 + _cy), side: side);
+    final base = _cropSize * (dw < dh ? dw : dh);
+    final a = _free ? _aspect : 1.0;
+    final w = a >= 1 ? base * a : base;
+    final h = a >= 1 ? base : base / a;
+    // المركز حر: يقدر يطلع بره حدود الفيديو، والباقي حشو شفاف.
+    final left = dw / 2 + _cx * dw / 2 - w / 2;
+    final top = dh / 2 + _cy * dh / 2 - h / 2;
+    return (dw: dw, dh: dh, left: left, top: top, w: w, h: h);
   }
 
-  CropRect _cropFor(double boxW, double boxH) {
+  /// نفس المستطيل لكن بإحداثيات المصدر — ده اللي ffmpeg بياخده حرفيًا.
+  CropBox _cropFor(double boxW, double boxH) {
     final g = _geom(boxW, boxH);
-    return CropRect.fromDisplay(
-      left: g.left,
-      top: g.top,
-      side: g.side,
-      displayWidth: g.dw,
-      displayHeight: g.dh,
-      videoWidth: _videoW,
-      videoHeight: _videoH,
+    int px(double v, double shown, int src) => (v / shown * src).round();
+    return CropBox(
+      x: px(g.left, g.dw, _videoW),
+      y: px(g.top, g.dh, _videoH),
+      w: math.max(2, px(g.w, g.dw, _videoW)),
+      h: math.max(2, px(g.h, g.dh, _videoH)),
     );
   }
 
   Size _stageSize = const Size(1, 1);
 
-  // المعاينة بقت صورة حقيقية من ffmpeg — مفيش حساب قص للعرض.
-  String? _previewPath;
-  bool _previewBusy = false;
-  Timer? _debounce;
-  int _previewSeq = 0;
-  int _pvSize = 512; // لو الرسم بطيء بننزل لـ٢٥٦
-
-  /// debounce ٣٠٠ مللي — وكل طلب جديد بيلغي اللي قبله بالرقم التسلسلي.
-  void _schedulePreview() {
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 300), _renderPreview);
-  }
-
-  Future<void> _renderPreview() async {
-    if (_c == null || _info == null) return;
-    final seq = ++_previewSeq;
-    final tmp = await getTemporaryDirectory();
-    final out = '${tmp.path}/pv_$seq.png';
-    if (mounted) setState(() => _previewBusy = true);
-    final (path, ms) = await FfmpegTools.previewFrame(
-      input: widget.videoPath,
-      atMs: _pos.inMilliseconds.clamp(_start.inMilliseconds, _end.inMilliseconds),
-      crop: _cropFor(_stageSize.width, _stageSize.height),
-      srcWidth: _videoW,
-      srcHeight: _videoH,
-      outPath: out,
-      size: _pvSize,
-    );
-    if (!mounted || seq != _previewSeq) return; // اتلغى لأن فيه طلب أحدث
-    setState(() {
-      _previewBusy = false;
-      if (path != null) _previewPath = path;
-    });
-    // إطار واحد أخد أكتر من ٦٠٠ مللي → نصغّر المعاينة ونجرب تاني مرة واحدة
-    if (ms > 600 && _pvSize > 256 && seq == _previewSeq) {
-      _pvSize = 256;
-      _schedulePreview();
-    }
-  }
+  // المعاينة حيّة على الشاشة (نفس الـCropRect بيتقص عليها) — مفيش إطار ffmpeg دوري.
+  void _schedulePreview() {}
 
   void _setRange(Duration s, Duration e) {
     setState(() {
@@ -181,11 +234,77 @@ class _EditorScreenState extends State<EditorScreen> {
     }
   }
 
+  /// ستيكر ثابت من صورة: قص مربع + النصوص، من غير صوت.
+  Future<void> _generateImage() async {
+    setState(() {
+      _busy = true;
+      _progress = tr('preparing');
+    });
+    final tmp = await getTemporaryDirectory();
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    final webp = '${tmp.path}/img_$stamp.webp';
+    final overlay = await TextOverlay.pngFile(_texts, '${tmp.path}/txt_$stamp.png');
+    final w = await FfmpegTools.buildImageSticker(
+      input: _path,
+      crop: _cropFor(_stageSize.width, _stageSize.height),
+      outPath: webp,
+      overlayPath: overlay,
+      onLog: (m) {
+        if (mounted) setState(() => _progress = m);
+      },
+    );
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _progress = '';
+    });
+    if (w == null) {
+      _snack(tr('image_failed'));
+      return;
+    }
+    setState(() {
+      _res = (webp: w, frame: w, opus: null, ms: 0, note: tr('still_note'));
+      _mode = 'result';
+    });
+  }
+
+  /// مسار «حفظ كصورة»: PNG بالمقاس الحر (أطول ضلع ١٢٨٠) وبشفافية لو فيه حشو.
+  Future<void> _generatePng() async {
+    setState(() {
+      _busy = true;
+      _progress = 'بنصدّر PNG';
+    });
+    final tmp = await getTemporaryDirectory();
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    final box = _cropFor(_stageSize.width, _stageSize.height);
+    final size = FfmpegTools.freePngSize(box);
+    final overlay =
+        await TextOverlay.pngFile(_texts, '${tmp.path}/txt_$stamp.png', w: size.w, h: size.h);
+    final out = await FfmpegTools.exportFreePng(
+      input: _path,
+      crop: box,
+      outPath: '${tmp.path}/png_$stamp.png',
+      overlayPath: overlay,
+    );
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _progress = '';
+    });
+    if (out == null) {
+      _snack('تصدير الصورة فشل');
+      return;
+    }
+    final kb = (File(out).lengthSync() / 1024).round();
+    _snack('اتحفظ PNG ${size.w}×${size.h} · $kb ك.ب');
+  }
+
   Future<void> _generate() async {
+    if (_isImage) return _generateImage();
     if (_info == null) return;
     setState(() {
       _busy = true;
-      _progress = 'بنجهّز الستيكر';
+      _progress = tr('preparing');
     });
     final tmp = await getTemporaryDirectory();
     final stamp = DateTime.now().millisecondsSinceEpoch;
@@ -194,13 +313,14 @@ class _EditorScreenState extends State<EditorScreen> {
     final frame = '${tmp.path}/st_${stamp}_first.png';
 
     final w = await FfmpegTools.buildSticker(
-      input: widget.videoPath,
+      input: _path,
       startMs: _start.inMilliseconds,
       durationMs: _duration.inMilliseconds,
       crop: _cropFor(_stageSize.width, _stageSize.height),
-      srcWidth: _info!.width,
-      srcHeight: _info!.height,
+      srcWidth: _videoW,
+      srcHeight: _videoH,
       outPath: webp,
+      overlayPath: await TextOverlay.pngFile(_texts, '${tmp.path}/txt_$stamp.png'),
       onLog: (m) {
         if (mounted) setState(() => _progress = m);
       },
@@ -216,13 +336,12 @@ class _EditorScreenState extends State<EditorScreen> {
     }
 
     final (firstFrame, _) = await FfmpegTools.previewFrame(
-      input: widget.videoPath,
+      input: _path,
       atMs: _start.inMilliseconds,
       crop: _cropFor(_stageSize.width, _stageSize.height),
       srcWidth: _videoW,
       srcHeight: _videoH,
       outPath: frame,
-      size: 512,
     );
 
     String? soundPath;
@@ -230,9 +349,9 @@ class _EditorScreenState extends State<EditorScreen> {
     if (!_hasAudio) {
       note = 'الفيديو ده مفيش فيه صوت، فهيتحفظ ستيكر صامت.';
     } else {
-      setState(() => _progress = 'بنعمل الصوت');
+      setState(() => _progress = tr('sound_step'));
       final s = await FfmpegTools.buildSound(
-        input: widget.videoPath,
+        input: _path,
         startMs: _start.inMilliseconds,
         durationMs: _duration.inMilliseconds,
         outPath: opus,
@@ -251,290 +370,588 @@ class _EditorScreenState extends State<EditorScreen> {
     setState(() {
       _busy = false;
       _progress = '';
-    });
-    await Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => PreviewScreen(
-        webpPath: w,
-        framePath: firstFrame,
-        opusPath: soundPath,
-        durationMs: _duration.inMilliseconds,
+      _res = (
+        webp: w,
+        frame: firstFrame,
+        opus: soundPath,
+        ms: _duration.inMilliseconds,
         note: note,
-      ),
-    ));
+      );
+      _mode = 'result'; // نفس الشاشة — مفيش تنقّل
+    });
+  }
+
+  // ——— النصوص ———
+
+  /// بيولّد طبقة النص مرة واحدة، والمعاينة والتصدير بيستخدموا نفس الصورة.
+  Future<void> _refreshTextImage() async {
+    // نفس نسبة مستطيل القص، عشان النص ميتمدش على المحورين.
+    final g = _geom(_stageSize.width, _stageSize.height);
+    final h = g.w <= 0 ? 512 : (512 * g.h / g.w).round().clamp(1, 2048);
+    final img = await TextOverlay.image(_texts, w: 512, h: h);
+    if (!mounted) return;
+    setState(() => _textImg = img);
+  }
+
+  void _addText() {
+    if (_texts.length >= StickerText.maxCount) return;
+    final t = StickerText(
+      text: tr('text_default'),
+      color: TextPanel.palette[_texts.length % TextPanel.palette.length],
+      size: 0.16,
+      pos: Offset(0.5, 0.22 + 0.2 * _texts.length),
+    );
+    setState(() {
+      _texts.add(t);
+      _sel = _texts.length - 1;
+      _textCtrl.text = t.text;
+      _textCtrl.selection = TextSelection.collapsed(offset: t.text.length);
+    });
+    _refreshTextImage();
+  }
+
+  void _selectText(int i) {
+    setState(() {
+      _sel = i;
+      _showText = true; // لوحة النص بتتفتح لما تلمس النص، مش ظاهرة دايمًا
+      _textCtrl.text = _texts[i].text;
+      _textCtrl.selection = TextSelection.collapsed(offset: _texts[i].text.length);
+    });
+  }
+
+  void _updateSelected(StickerText Function(StickerText) f) {
+    if (_sel < 0 || _sel >= _texts.length) return;
+    setState(() => _texts[_sel] = f(_texts[_sel]));
+    _refreshTextImage();
+  }
+
+  void _removeText(int i) {
+    setState(() {
+      _texts.removeAt(i);
+      _sel = _texts.isEmpty ? -1 : (_sel >= _texts.length ? _texts.length - 1 : _sel);
+      _textCtrl.text = _sel >= 0 ? _texts[_sel].text : '';
+    });
+    _refreshTextImage();
+  }
+
+  /// سحب بإصبع = تحريك، قرصة بإصبعين = تكبير/تصغير. كله نسبة من مربع الستيكر.
+  void _onTextGesture(int i, ScaleUpdateDetails d, double side) {
+    final basePos = _gStartPos ?? _texts[i].pos;
+    final baseSize = _gStartSize ?? _texts[i].size;
+    _gAccum += d.focalPointDelta;
+    setState(() {
+      _texts[i] = _texts[i].withGesture(
+        basePos: basePos,
+        baseSize: baseSize,
+        scale: d.scale,
+        accum: _gAccum,
+        side: side,
+      );
+    });
+    _refreshTextImage();
+  }
+
+  bool get _playing => _c?.value.isPlaying ?? false;
+
+  void _togglePlay() {
+    final c = _c;
+    if (c == null) return;
+    setState(() {
+      if (c.value.isPlaying) {
+        c.pause();
+      } else {
+        if (_pos >= _end) _seekTo(_start);
+        c.play();
+      }
+    });
+  }
+
+  void _seekTo(Duration d) {
+    final c = _c;
+    final clamped = d < _start ? _start : (d > _end ? _end : d);
+    setState(() => _pos = clamped);
+    c?.seekTo(clamped);
   }
 
   void _snack(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
 
+  /// الباك بيمشي خطوة لورا جوه نفس الشاشة، والحالة بتتحفظ لأنها نفس الـState.
+  static String previousMode(String mode) => switch (mode) {
+        'save' => 'result',
+        'result' => 'edit',
+        'saved' => 'edit',
+        _ => 'edit',
+      };
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: T.ink,
-      appBar: AppBar(backgroundColor: T.ink, elevation: 0, title: const Text('قصّ واقتصاص')),
-      body: !_ready || _c == null
-          ? const Center(child: CircularProgressIndicator(color: T.red))
-          : Column(children: [Expanded(child: _stage()), _controls()]),
+    final p = Pal.of(context);
+    final titles = {
+      'edit': tr('editor'),
+      'result': tr('sticker'),
+      'save': tr('packs'),
+      'saved': tr('done'),
+    };
+    return PopScope(
+      canPop: _mode == 'edit',
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        setState(() => _mode = previousMode(_mode));
+      },
+      child: Scaffold(
+      backgroundColor: _mode == 'save' ? p.surface : p.bg,
+      appBar: AppBar(
+        backgroundColor: p.bg,
+        foregroundColor: p.text,
+        elevation: 0,
+        centerTitle: true,
+        title: _mode == 'edit'
+            ? null
+            : Text(titles[_mode] ?? '',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: p.text)),
+      ),
+      body: _body(),
+      ),
     );
   }
 
-  Widget _stage() {
-    return LayoutBuilder(builder: (ctx, box) {
-      final g = _geom(box.maxWidth, box.maxHeight);
-      _stageSize = Size(box.maxWidth, box.maxHeight);
-      final maxX = g.dw - g.side, maxY = g.dh - g.side;
-      return Column(
-        children: [
-          Expanded(
-            child: Center(
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  SizedBox(
-                    width: g.dw,
-                    height: g.dh,
-                    child: FittedBox(
-                      fit: BoxFit.contain,
-                      child: SizedBox(
-                        width: _c!.value.size.width,
-                        height: _c!.value.size.height,
-                        child: VideoPlayer(_c!),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: g.left.clamp(0.0, maxX < 0 ? 0.0 : maxX),
-                    top: g.top.clamp(0.0, maxY < 0 ? 0.0 : maxY),
-                    child: GestureDetector(
-                      onPanUpdate: (d) {
-                        setState(() {
-                          if (maxX > 1) _cx = (_cx + 2 * d.delta.dx / maxX).clamp(-1.0, 1.0);
-                          if (maxY > 1) _cy = (_cy + 2 * d.delta.dy / maxY).clamp(-1.0, 1.0);
-                        });
-                        _schedulePreview();
-                      },
-                      child: Container(
-                        width: g.side,
-                        height: g.side,
-                        decoration: BoxDecoration(border: Border.all(color: T.red, width: 2.5)),
-                        child: const Align(
-                          alignment: Alignment.topRight,
-                          child: Padding(
-                            padding: EdgeInsets.all(6),
-                            child: Icon(Icons.open_with, color: T.red, size: 18),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          _livePreview(g.dw, g.dh, g.left, g.top, g.side),
-        ],
-      );
-    });
-  }
-
-  /// المعاينة = إطار حقيقي من ffmpeg بنفس أمر القص. مفيش رسم ولا حساب قص هنا.
-  Widget _livePreview(double dw, double dh, double left, double top, double side) {
-    const p = 104.0;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-      child: Row(
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: Container(
-              width: p,
-              height: p,
-              color: const Color(0xFF2A211E),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (_previewPath != null)
-                    Image.file(
-                      File(_previewPath!),
-                      key: ValueKey(_previewPath),
-                      fit: BoxFit.cover,
-                      gaplessPlayback: true,
-                      errorBuilder: (_, __, ___) => const SizedBox(),
-                    ),
-                  if (_previewBusy)
-                    const Center(
-                      child: SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: T.red),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
+  Widget _body() {
+    switch (_mode) {
+      case 'result':
+        final r = _res!;
+        return StickerResultView(
+          webpPath: r.webp,
+          framePath: r.frame,
+          opusPath: r.opus,
+          durationMs: r.ms,
+          note: r.note,
+          onAddToWhatsApp: () => setState(() => _mode = 'save'),
+          onNewPack: () => setState(() => _mode = 'save'),
+          onBackToEdit: () => setState(() => _mode = 'edit'),
+        );
+      case 'save':
+        final r = _res!;
+        return SaveSheet(
+          webpPath: r.webp,
+          opusPath: r.opus,
+          durationMs: r.ms,
+          onCancel: () => setState(() => _mode = 'result'),
+          onSaved: (pack) => setState(() {
+            _savedMsg = 'تمت الإضافة إلى «${pack.name}» · ${pack.count} ستيكر';
+            _mode = 'saved';
+          }),
+        );
+      case 'saved':
+        return SafeArea(
+          key: const Key('saved-view'),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Text('معاينة الستيكر',
-                    style: TextStyle(color: T.beige, fontWeight: FontWeight.w800, fontSize: 14)),
-                const SizedBox(height: 3),
-                Text(
-                    '٥١٢×٥١٢ · ${(_duration.inMilliseconds / 1000).toStringAsFixed(1)} ث · $_frames إطار',
-                    style: T.onDarkSmall),
-                const SizedBox(height: 2),
-                Row(children: [
-                  Icon(_hasAudio ? Icons.volume_up : Icons.volume_off,
-                      size: 13, color: _hasAudio ? T.beige : T.red),
-                  const SizedBox(width: 4),
-                  Flexible(child: Text(_hasAudio ? 'فيه صوت' : 'صامت', style: T.onDarkSmall)),
-                ]),
+                const Icon(Icons.check_circle, color: T.red, size: 64),
+                const SizedBox(height: 14),
+                Text(_savedMsg,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: T.beige, fontSize: 17, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 22),
+                PillPrimary(tr('done'), icon: Icons.home_outlined, onTap: () {
+                  // بنقفل المحرر بس. اللي فتحه هو اللي يقفل نفسه — عشان مفيش pop مزدوج
+                  // يطلع الرئيسية من الستاك ويسيب المستخدم على شاشة سودا.
+                  if (mounted && Navigator.of(context).canPop()) {
+                    Navigator.of(context).pop();
+                  }
+                }),
+                const SizedBox(height: 10),
+                SoftButton('رجوع للتعديل', dark: true, onTap: () => setState(() => _mode = 'edit')),
               ],
             ),
           ),
-        ],
+        );
+      default:
+        if (widget.testSave != null) {
+          return Center(child: RedButton('حفظ الستيكر', onTap: _testTapSave));
+        }
+        if (!_ready || (_c == null && !_isImage && widget.testVideoStill == null)) {
+          return const Center(child: CircularProgressIndicator(color: T.red));
+        }
+        return Column(children: [
+          Expanded(child: _stage()),
+          ConstrainedBox(
+            constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(context).size.height * 0.52),
+            child: SingleChildScrollView(child: _controls()),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+            child: TextButton.icon(
+              key: const Key('export-png'),
+              onPressed: _busy ? null : _generatePng,
+              icon: const Icon(Icons.image_outlined, size: 18),
+              label: const Text('حفظ كصورة PNG'),
+              style: TextButton.styleFrom(foregroundColor: Pal.of(context).muted),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+            child: PillPrimary(
+              _busy ? (_progress.isEmpty ? tr('working') : _progress) : tr('create'),
+              icon: Icons.auto_awesome,
+              busy: _busy,
+              onTap: _busy ? null : _generate,
+            ),
+          ),
+        ]);
+    }
+  }
+
+  /// شريحة المدة فوق المسرح — أرقام لاتينية.
+  Widget _durationChip() => Container(
+        key: const Key('duration-chip'),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: const Color(0xFF111214),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Text('${_t(_duration.inMilliseconds / 1000)} ${tr('seconds')}',
+            textDirection: TextDirection.ltr,
+            style: const TextStyle(
+                color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
+      );
+
+  /// المسرح = **المعاينة الحقيقية**: المنطقة المقتصوصة نفسها مكبّرة لمقاس الشاشة.
+  /// نفس `_cropFor` اللي التصدير بيستخدمها، فمفيش نسختين من المعادلة.
+  Widget _stage() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(26),
+        child: Container(
+          color: Pal.darkPal.surface,
+          child: LayoutBuilder(builder: (ctx, box) {
+            _stageSize = Size(box.maxWidth, box.maxHeight);
+            final g = _geom(box.maxWidth, box.maxHeight);
+            final k = math.min(box.maxWidth / g.w, box.maxHeight / g.h); // بكسل شاشة لكل بكسل عرض
+            final sideW = g.w * k, sideH = g.h * k;
+            final vidW = g.dw * k, vidH = g.dh * k;
+            return Stack(children: [
+              Center(
+                child: GestureDetector(
+                  key: const Key('stage-preview'),
+                  behavior: HitTestBehavior.opaque,
+                  onScaleStart: (_) {
+                    _gScale = 1;
+                  },
+                  onScaleUpdate: (d) => _onStageGesture(d, box.maxWidth, box.maxHeight),
+                  child: SizedBox(
+                    width: sideW,
+                    height: sideH,
+                    child: ClipRect(
+                      child: Stack(children: [
+                        Positioned(
+                          left: -g.left * k,
+                          top: -g.top * k,
+                          width: vidW,
+                          height: vidH,
+                          child: _isImage
+                              ? Image.file(File(_path), fit: BoxFit.fill, gaplessPlayback: true)
+                              : _c == null
+                                  ? Image.file(File(widget.testVideoStill!), fit: BoxFit.fill)
+                                  : FittedBox(
+                                      fit: BoxFit.fill,
+                                      child: SizedBox(
+                                        width: _c!.value.size.width,
+                                        height: _c!.value.size.height,
+                                        child: VideoPlayer(_c!),
+                                      ),
+                                    ),
+                        ),
+                        // طبقة النص = نفس الـPNG اللي ffmpeg بيركّبه (مش رسم تاني).
+                        if (_textImg != null)
+                          Positioned(
+                            left: 0,
+                            top: 0,
+                            width: sideW,
+                            height: sideH,
+                            child: RawImage(image: _textImg, fit: BoxFit.fill),
+                          ),
+                        _overlayTexts(math.min(sideW, sideH)),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
+              // إعادة ضبط القص
+              Positioned(
+                top: 8,
+                left: 8,
+                child: IconButton(
+                  key: const Key('crop-reset'),
+                  tooltip: 'إعادة ضبط',
+                  onPressed: () => setState(() {
+                    _cropSize = 1;
+                    _cx = 0;
+                    _cy = 0;
+                  }),
+                  icon: const Icon(Icons.restart_alt, size: 20, color: Colors.white),
+                  style: IconButton.styleFrom(backgroundColor: const Color(0x66000000)),
+                ),
+              ),
+              if (!_isImage)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 12,
+                  child: Center(child: _durationChip()),
+                ),
+            ]);
+          }),
+        ),
       ),
     );
   }
 
+  /// سحب = تحريك القص · قرصة = تكبير/تصغير — والمعاينة بتتحدّث لحظيًا.
+  double _gScale = 1;
+  void _onStageGesture(ScaleUpdateDetails d, double boxW, double boxH) {
+    final g = _geom(boxW, boxH);
+    setState(() {
+      if (d.pointerCount >= 2 && d.scale > 0 && d.scale != _gScale) {
+        final step = d.scale / (_gScale == 0 ? 1 : _gScale);
+        _cropSize = (_cropSize * step).clamp(_free ? 0.2 : 0.35, _free ? 2.0 : 1.0);
+        _gScale = d.scale;
+      }
+      if (g.dw > 1) _cx = (_cx + 2 * d.focalPointDelta.dx / g.dw).clamp(-1.5, 1.5);
+      if (g.dh > 1) _cy = (_cy + 2 * d.focalPointDelta.dy / g.dh).clamp(-1.5, 1.5);
+    });
+  }
+
+  /// النصوص مرسومة فوق الفيديو في مربع القص — نفس الحجم النسبي اللي هيتحفظ.
   String _t(double seconds) => seconds.toStringAsFixed(1);
 
+  Widget _overlayTexts(double side) => StickerTextLayer(
+        texts: _texts,
+        side: side,
+        paintText: false, // النص بيتعرض من طبقة الـPNG — هنا بس اللمس والإطار
+        accent: Pal.of(context).accent,
+        selected: _sel,
+        onTap: _selectText,
+        onScaleStart: (i) {
+          _gStartPos = _texts[i].pos;
+          _gStartSize = _texts[i].size;
+          _gAccum = Offset.zero;
+          _selectText(i);
+        },
+        onScaleUpdate: (i, d) => _onTextGesture(i, d, side),
+      );
+
+  Widget _textPanel() => TextPanel(
+        texts: _texts,
+        selected: _sel,
+        controller: _textCtrl,
+        onAdd: _addText,
+        onSelect: _selectText,
+        onUpdate: (t) => _updateSelected((_) => t),
+        onRemove: _removeText,
+      );
+
+  /// المعاينة = إطار حقيقي من ffmpeg بنفس أمر القص. مفيش رسم ولا حساب قص هنا.
+  /// اللوحة السفلية بالنظام الجديد: شريط المقاطع (للفيديو)، أزرار pill، وزر الإنشاء.
   Widget _controls() {
+    final p = Pal.of(context);
     final over = _duration.inMilliseconds >= _maxMs;
-    return Container(
-      decoration: const BoxDecoration(
-        color: T.beige,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 2, 16, 14),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [
-            const Expanded(child: Text('المقطع', style: T.h2)),
-            Text('${_t(_duration.inMilliseconds / 1000)}ث / ١٠ث', style: T.num),
-          ]),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 56,
-            child: _thumbs.isEmpty
-                ? Container(
-                    decoration:
-                        BoxDecoration(color: T.ink2, borderRadius: BorderRadius.circular(8)),
-                    child: const Center(
-                        child: Text('بنحمّل المصغّرات…', style: T.onDarkSmall)),
-                  )
-                : TrimBar(
-                    thumbs: _thumbs,
-                    total: Duration(milliseconds: _info?.durationMs ?? 1),
-                    start: _start,
-                    end: _end,
-                    position: _pos,
-                    maxDuration: const Duration(milliseconds: _maxMs),
-                    onChanged: _setRange,
-                  ),
-          ),
-          const SizedBox(height: 6),
-          Row(children: [
-            Text('من ${_t(_start.inMilliseconds / 1000)} إلى ${_t(_end.inMilliseconds / 1000)}',
-                style: T.small),
-            const Spacer(),
-            if (over)
-              const Text('الحد الأقصى ١٠ ثواني',
-                  style: TextStyle(fontSize: 12, color: T.red, fontWeight: FontWeight.w700)),
-          ]),
-          const SizedBox(height: 8),
-          Row(children: [
-            Expanded(
-              child: SoftButton('ابدأ من هنا', icon: Icons.first_page, onTap: () {
-                final s = _pos;
-                var e = _end;
-                if (e <= s) e = s + const Duration(seconds: 1);
-                if (e - s > const Duration(milliseconds: _maxMs)) {
-                  e = s + const Duration(milliseconds: _maxMs);
-                }
-                _setRange(s, e);
-              }),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: SoftButton('اقف لحد هنا', icon: Icons.last_page, onTap: () {
-                final e = _pos;
-                var s = _start;
-                if (e <= s) s = e - const Duration(seconds: 1);
-                if (s < Duration.zero) s = Duration.zero;
-                if (e - s > const Duration(milliseconds: _maxMs)) {
-                  s = e - const Duration(milliseconds: _maxMs);
-                }
-                _setRange(s, e);
-              }),
-            ),
-          ]),
-          const SizedBox(height: 8),
-          Row(children: [
-            Expanded(
-              child: SoftButton(
-                _c!.value.isPlaying ? 'وقّف' : 'شغّل المقطع',
-                icon: _c!.value.isPlaying ? Icons.pause : Icons.play_arrow,
-                onTap: () {
-                  setState(() {
-                    if (_c!.value.isPlaying) {
-                      _c!.pause();
-                    } else {
-                      _c!.seekTo(_start);
-                      _c!.play();
-                    }
-                  });
-                },
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: SoftButton(
-                _muted ? 'الصوت مقفول' : 'اسمع الصوت',
-                icon: _muted ? Icons.volume_off : Icons.volume_up,
-                onTap: () {
-                  setState(() => _muted = !_muted);
-                  _c!.setVolume(_muted ? 0 : 1);
-                },
-              ),
-            ),
-          ]),
-          InkWell(
-            onTap: () => setState(() => _advanced = !_advanced),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Row(children: [
-                Icon(_advanced ? Icons.expand_less : Icons.expand_more, size: 18, color: T.muted),
-                const SizedBox(width: 4),
-                const Text('متقدم', style: T.small),
-              ]),
-            ),
-          ),
-          if (_advanced)
+          if (!_isImage) ...[
             Row(children: [
-              const Expanded(child: Text('حجم المربع', style: T.h2)),
+              IconButton(
+                key: const Key('play-pause'),
+                onPressed: _togglePlay,
+                icon: Icon(_playing ? Icons.pause : Icons.play_arrow, size: 22),
+                color: p.text,
+                visualDensity: VisualDensity.compact,
+              ),
+              Text('${_t(_pos.inMilliseconds / 1000)} / ${_t(_duration.inMilliseconds / 1000)}',
+                  textDirection: TextDirection.ltr,
+                  style: TextStyle(fontSize: 12, color: p.muted)),
+              const Spacer(),
+              if (_pos > _start + const Duration(milliseconds: 1))
+                TextButton(
+                  key: const Key('seek-start'),
+                  onPressed: () => _seekTo(_start),
+                  child: const Text('للبداية', style: TextStyle(fontSize: 12)),
+                ),
+            ]),
+            // شريط تنقل رفيع فوق التايم لاين: سحب المؤشر بيفتح اللحظة دي.
+            SizedBox(
+              height: 16,
+              child: LayoutBuilder(
+                builder: (ctx, b) => GestureDetector(
+                  key: const Key('seek-strip'),
+                  behavior: HitTestBehavior.opaque,
+                  onHorizontalDragUpdate: (d) {
+                    final total = _info?.durationMs ?? 1;
+                    final ms = (d.localPosition.dx / b.maxWidth).clamp(0.0, 1.0) * total;
+                    _seekTo(Duration(milliseconds: ms.round()));
+                  },
+                  onTapUp: (d) {
+                    final total = _info?.durationMs ?? 1;
+                    final ms = (d.localPosition.dx / b.maxWidth).clamp(0.0, 1.0) * total;
+                    _seekTo(Duration(milliseconds: ms.round()));
+                  },
+                  child: Center(
+                    child: Container(
+                      height: 4,
+                      margin: const EdgeInsets.symmetric(horizontal: 2),
+                      decoration: BoxDecoration(
+                          color: p.line, borderRadius: BorderRadius.circular(999)),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            SizedBox(
+              height: 58,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: _thumbs.isEmpty
+                    ? Container(
+                        color: p.surface,
+                        child: Center(
+                            child: Text(tr('preview'),
+                                style: TextStyle(color: p.muted, fontSize: 13))))
+                    : TrimBar(
+                        thumbs: _thumbs,
+                        total: Duration(milliseconds: _info?.durationMs ?? 1),
+                        start: _start,
+                        end: _end,
+                        position: _pos,
+                        maxDuration: const Duration(milliseconds: _maxMs),
+                        onChanged: _setRange,
+                      ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Row(children: [
+              // اتجاه طبيعي (RTL) — الأرقام لاتينية والعبارة عربية، فمفيش قلب.
+              Text(
+                  '${tr('from_to')} ${_t(_start.inMilliseconds / 1000)} ${tr('to')} ${_t(_end.inMilliseconds / 1000)}',
+                  style: TextStyle(fontSize: 12, color: p.muted)),
+              const Spacer(),
+              if (over)
+                Text(tr('max_10'),
+                    style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFFE11D48),
+                        fontWeight: FontWeight.w700)),
+            ]),
+            const SizedBox(height: 10),
+          ],
+          Row(children: [
+            Expanded(
+              child: PillButton(tr('zoom'),
+                  icon: Icons.search,
+                  active: _advanced,
+                  onTap: () => setState(() => _advanced = !_advanced)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: PillButton('${tr('text')} \u2066${_texts.length}/${StickerText.maxCount}\u2069',
+                  active: _showText, onTap: () => setState(() => _showText = !_showText)),
+            ),
+          ]),
+          if (_advanced) ...[
+            const SizedBox(height: 6),
+            Row(children: [
+              Text(tr('box_size'), style: TextStyle(fontSize: 13, color: p.muted)),
               Expanded(
                 child: Slider(
-                  value: _cropSize,
-                  min: 0.35,
-                  max: 1,
-                  onChanged: (v) {
-                    setState(() => _cropSize = v);
-                    _schedulePreview();
-                  },
+                  key: const Key('box-size'),
+                  value: _cropSize.clamp(0.2, 2.0),
+                  min: 0.2,
+                  max: 2.0,
+                  onChanged: (v) => setState(() => _cropSize = v),
                 ),
               ),
             ]),
-          const SizedBox(height: 6),
-          RedButton(_busy ? (_progress.isEmpty ? 'بنشتغل' : _progress) : 'التالي',
-              busy: _busy, onTap: _busy ? null : _generate),
+            // قص حر: نسبة يختارها المستخدم، ولو صغّر أكتر من الفيديو يبقى حشو شفاف.
+            Row(children: [
+              _AspectChip(
+                key: const Key('free-crop'),
+                label: 'حر',
+                active: _free,
+                onTap: () => setState(() {
+                  _free = !_free;
+                  if (!_free) {
+                    _aspect = 1;
+                    _cropSize = _cropSize.clamp(0.35, 1.0);
+                  }
+                }),
+              ),
+              const SizedBox(width: 8),
+              for (final a in const [1.0, 0.8, 0.5625, 1.7777])
+                Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: _AspectChip(
+                    label: a == 1
+                        ? '1:1'
+                        : a == 0.8
+                            ? '4:5'
+                            : a == 0.5625
+                                ? '9:16'
+                                : '16:9',
+                    active: _free && (_aspect - a).abs() < 0.01,
+                    onTap: () => setState(() {
+                      _free = true;
+                      _aspect = a;
+                    }),
+                  ),
+                ),
+            ]),
+          ],
+          if (_showText) ...[
+            const SizedBox(height: 12),
+            _textPanel(),
+          ],
+          const SizedBox(height: 8),
+          Text(tr('editor_hint'),
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12.5, color: p.muted)),
         ],
       ),
     );
   }
 }
 
+/// شريحة اختيار نسبة القص.
+class _AspectChip extends StatelessWidget {
+  const _AspectChip({super.key, required this.label, required this.active, required this.onTap});
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
 
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: active ? p.accent : p.surface,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: active ? p.accent : p.line),
+        ),
+        child: Text(label,
+            style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+                color: active ? const Color(0xFF111214) : p.text)),
+      ),
+    );
+  }
+}
