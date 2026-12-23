@@ -2,9 +2,11 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../ads.dart';
 import '../error_log.dart';
 import '../ffmpeg_tools.dart';
 import '../models.dart';
+import '../rewarded_gate.dart';
 import '../store.dart';
 import '../theme.dart';
 
@@ -33,6 +35,7 @@ class _SaveSheetState extends State<SaveSheet> {
   final _name = TextEditingController(text: 'حزمة جديدة');
   bool _busy = false;
   String _err = '';
+  String _note = '';
 
   @override
   void dispose() {
@@ -42,6 +45,19 @@ class _SaveSheetState extends State<SaveSheet> {
 
   Future<void> _save() async {
     setState(() => _busy = true);
+    // إعلان مكافئ واحد لكل عملية حفظ.
+    final gate = await Ads.gate.run('حفظ ستيكر');
+    if (!gate.allowed) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _err = gate.reason;
+      });
+      return;
+    }
+    if (gate.outcome == AdGateOutcome.noAd && mounted) {
+      setState(() => _note = gate.reason);
+    }
     try {
       final pack = _target ??
           await Store.i.createPack(_name.text.trim().isEmpty ? 'حزمة' : _name.text.trim());
@@ -167,6 +183,10 @@ class _SaveSheetState extends State<SaveSheet> {
           if (_err.isNotEmpty) ...[
             const SizedBox(height: 10),
             Text(_err, style: TextStyle(color: pal.error, fontSize: 13)),
+          ],
+          if (_note.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(_note, style: TextStyle(color: pal.muted, fontSize: 12)),
           ],
           const SizedBox(height: 18),
           PillPrimary('حفظ', busy: _busy, onTap: _busy ? null : _save),

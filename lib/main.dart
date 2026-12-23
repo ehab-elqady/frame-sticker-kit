@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
+import 'ads.dart';
 import 'app_settings.dart';
 import 'error_log.dart';
 import 'ffmpeg_tools.dart';
@@ -44,6 +45,8 @@ void main() {
       await step('WhatsApp.setRoot', () async => WhatsApp.setRoot(Store.i.root.path));
     }
     await step('ShareIntent.init', () async => ShareIntent.init());
+    // الإعلانات مش بتوقف فتح التطبيق لو فشلت.
+    await step('Ads.init', Ads.init);
     runApp(const LaqtaApp());
   }, (error, stack) {
     ErrorLog.record(error, stack, where: 'runZonedGuarded');
