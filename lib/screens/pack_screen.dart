@@ -12,6 +12,7 @@ import '../pack_share.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../wa.dart';
+import 'sticker_text_screen.dart';
 
 class PackScreen extends StatefulWidget {
   const PackScreen({super.key, required this.packId});
@@ -432,6 +433,23 @@ class _PackScreenState extends State<PackScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
+  /// كتابة نص على ستيكر موجود: بيفتح شاشة النص، والحفظ بيطلّع نسخة جديدة.
+  Future<void> _addText(Pack pack, Sticker s) async {
+    final gate = await Ads.gate.run('كتابة نص على ستيكر');
+    if (!gate.allowed) {
+      _toast(gate.reason);
+      return;
+    }
+    if (!mounted) return;
+    final ok = await Navigator.of(context).push<bool>(MaterialPageRoute(
+        builder: (_) => StickerTextScreen(packId: pack.id, stickerId: s.id)));
+    if (!mounted) return;
+    if (ok == true) {
+      setState(() {});
+      _toast('اتعملت نسخة بالنص — الأصل زي ما هو.');
+    }
+  }
+
   /// نسخة من الستيكر بدون صوت — إعلان واحد للعملية.
   Future<void> _copyWithoutSound(Pack pack, Sticker s) async {
     final gate = await Ads.gate.run('تعديل ستيكر');
@@ -579,6 +597,16 @@ class _PackScreenState extends State<PackScreen> {
                 ),
               ),
             ]),
+            const SizedBox(height: 2),
+            TextButton.icon(
+              key: const Key('sticker-add-text'),
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                _addText(pack, sticker);
+              },
+              icon: const Icon(Icons.text_fields, size: 18),
+              label: const Text('كتابة نص على الستيكر'),
+            ),
             const SizedBox(height: 6),
             Row(children: [
               Expanded(
