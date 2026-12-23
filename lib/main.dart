@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'ads.dart';
 import 'app_settings.dart';
+import 'download_log.dart';
 import 'error_log.dart';
 import 'ffmpeg_tools.dart';
 import 'share_intent.dart';
@@ -42,6 +43,7 @@ void main() {
     await step('AppSettings.load', AppSettings.i.load);
     if (!Store.i.onWeb) {
       await step('ErrorLog.init', () => ErrorLog.init(Store.i.root));
+      await step('DownloadLog.init', () => DownloadLog.i.init(Store.i.root));
       await step('WhatsApp.setRoot', () async => WhatsApp.setRoot(Store.i.root.path));
     }
     await step('ShareIntent.init', () async => ShareIntent.init());

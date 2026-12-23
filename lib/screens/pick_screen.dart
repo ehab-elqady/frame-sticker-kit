@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../download_log.dart';
 import '../facebook.dart';
 import '../i18n.dart';
 import '../theme.dart';
@@ -318,6 +319,8 @@ class _LinkPanelState extends State<LinkPanel> {
 
   Future<void> _grab(String raw) async {
     if (raw.trim().isEmpty) return;
+    // كل محاولة تنزيل بتتسجل — مكتملة أو فاشلة أو متوقفة.
+    final logId = DownloadLog.i.start(raw);
     setState(() {
       _busy = true;
       _reasons = const [];
@@ -326,6 +329,8 @@ class _LinkPanelState extends State<LinkPanel> {
     final res = await Facebook.resolve(raw);
     if (!mounted) return;
     if (!res.ok) {
+      DownloadLog.i.finish(logId, DownloadStatus.failed,
+          reason: res.reasons.isEmpty ? 'الرابط مالقاش فيديو' : res.reasons.join(' · '));
       setState(() {
         _busy = false;
         _step = '';
@@ -336,24 +341,37 @@ class _LinkPanelState extends State<LinkPanel> {
     }
     setState(() => _step = 'بننزّل الفيديو (${res.attempt})');
     final tmp = await getTemporaryDirectory();
-    final path = await Facebook.download(res.url!, tmp, onProgress: (got, total) {
-      if (!mounted) return;
-      setState(() => _step = total == null
-          ? 'بننزّل ${(got / 1048576).toStringAsFixed(1)} م.ب'
-          : 'بننزّل ${(got * 100 / total).toStringAsFixed(0)}٪');
-    });
-    if (!mounted) return;
+    String? path;
+    try {
+      path = await Facebook.download(res.url!, tmp, onProgress: (got, total) {
+        if (!mounted) return;
+        setState(() => _step = total == null
+            ? 'بننزّل ${(got / 1048576).toStringAsFixed(1)} م.ب'
+            : 'بننزّل ${(got * 100 / total).toStringAsFixed(0)}٪');
+      });
+    } catch (e) {
+      DownloadLog.i.finish(logId, DownloadStatus.failed, reason: 'التنزيل وقف: $e');
+      rethrow;
+    }
+    if (!mounted) {
+      DownloadLog.i.finish(logId, DownloadStatus.stopped,
+          reason: 'الشاشة اتقفلت قبل ما التنزيل يخلص');
+      return;
+    }
     setState(() {
       _busy = false;
       _step = '';
     });
     if (path == null) {
+      DownloadLog.i.finish(logId, DownloadStatus.failed,
+          reason: 'الرابط اتلقى لكن التنزيل نفسه فشل');
       setState(() {
         _reasons = ['الرابط اتلقى لكن التنزيل نفسه فشل (ممكن يكون مقفول على منطقتك)'];
         _showDirect = true;
       });
       return;
     }
+    DownloadLog.i.finish(logId, DownloadStatus.complete);
     await widget.onOpen(path);
   }
 

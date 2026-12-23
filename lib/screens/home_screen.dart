@@ -6,6 +6,7 @@ import '../store.dart';
 import '../theme.dart';
 import 'pack_screen.dart';
 import 'editor_screen.dart';
+import 'download_log_screen.dart';
 import 'logs_screen.dart';
 import '../i18n.dart';
 import 'settings_screen.dart';
@@ -75,6 +76,13 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: const Icon(Icons.settings_outlined),
             onPressed: () => Navigator.of(context)
                 .push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
+          ),
+          IconButton(
+            tooltip: 'سجل التحميلات',
+            key: const Key('open-download-log'),
+            icon: const Icon(Icons.history),
+            onPressed: () => Navigator.of(context)
+                .push(MaterialPageRoute(builder: (_) => const DownloadLogScreen())),
           ),
           IconButton(
             tooltip: 'آخر الأخطاء',
