@@ -9,7 +9,7 @@ import 'store.dart';
 import 'theme.dart';
 import 'wa.dart';
 
-const appVersion = 'build 10';
+const appVersion = 'build 11';
 
 void main() {
   runZonedGuarded(() async {

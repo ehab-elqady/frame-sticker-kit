@@ -23,12 +23,14 @@ void main() {
     await _audit(
       tester,
       'SaveSheet',
-      const SaveSheet(webpPath: '/tmp/none.webp', opusPath: null, durationMs: 1000),
+      const SaveSheet(
+        webpPath: '/tmp/none.webp', opusPath: null, durationMs: 1000),
     );
     await _audit(
       tester,
       'PreviewScreen',
       const PreviewScreen(
+        framePath: null,
         webpPath: '/tmp/none.webp',
         opusPath: null,
         durationMs: 1000,

@@ -11,12 +11,16 @@ class PreviewScreen extends StatefulWidget {
   const PreviewScreen({
     super.key,
     required this.webpPath,
+    required this.framePath,
     required this.opusPath,
     required this.durationMs,
     required this.note,
   });
 
   final String webpPath;
+
+  /// أول إطار من الستيكر الناتج — بيتعرض بدل أي معاينة محسوبة.
+  final String? framePath;
   final String? opusPath;
   final int durationMs;
   final String note;
@@ -69,7 +73,7 @@ class _PreviewScreenState extends State<PreviewScreen> {
                       ),
                       clipBehavior: Clip.antiAlias,
                       child: Image.file(
-                        File(widget.webpPath),
+                        File(widget.framePath ?? widget.webpPath),
                         fit: BoxFit.contain,
                         errorBuilder: (_, __, ___) => const Center(
                           child: Text('الصورة مش ظاهرة', style: T.onDarkSmall),

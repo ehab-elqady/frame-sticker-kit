@@ -128,6 +128,42 @@ class FfmpegTools {
     return false;
   }
 
+  /// إطار معاينة حقيقي من نفس أمر القص اللي بيتعمل للستيكر — عشان المعاينة تبقى ملف مش رسم.
+  /// بيرجّع (المسار، الزمن بالمللي) عشان الشاشة تقرر تصغّر لو بطيء.
+  static int? _activePreviewId;
+
+  static Future<(String?, int)> previewFrame({
+    required String input,
+    required int atMs,
+    required CropRect crop,
+    required int srcWidth,
+    required int srcHeight,
+    required String outPath,
+    int size = 512,
+  }) async {
+    if (disabled) return (null, 0);
+    final prev = _activePreviewId;
+    if (prev != null) {
+      await FFmpegKit.cancel(prev); // ألغي الطلب القديم قبل الجديد
+      _activePreviewId = null;
+    }
+    final r = crop.toPixels(srcWidth, srcHeight);
+    final at = (atMs / 1000).toStringAsFixed(3);
+    final cmd = '-y -ss $at -i "$input" -frames:v 1 '
+        '-vf "crop=${r.w}:${r.h}:${r.x}:${r.y},scale=$size:$size:flags=lanczos,setsar=1" '
+        '"$outPath"';
+    final sw = Stopwatch()..start();
+    final session = await FFmpegKit.executeAsync(cmd);
+    _activePreviewId = session.getSessionId();
+    final rc = await session.getReturnCode();
+    sw.stop();
+    _activePreviewId = null;
+    final ms = sw.elapsedMilliseconds;
+    if (!ReturnCode.isSuccess(rc)) return (null, ms);
+    final f = File(outPath);
+    return (f.existsSync() ? outPath : null, ms);
+  }
+
   /// صوت مونو ٤٨ك بصيغة opus، وبعد loudnorm بنملأ أي فراغات في التوقيتات.
   static Future<String?> buildSound({
     required String input,

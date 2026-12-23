@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -75,6 +76,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
     await c.seekTo(_start);
     await c.play();
+    _schedulePreview();
   }
 
   void _tick() {
@@ -90,6 +92,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _c?.removeListener(_tick);
     _c?.dispose();
     super.dispose();
@@ -126,11 +129,52 @@ class _EditorScreenState extends State<EditorScreen> {
 
   Size _stageSize = const Size(1, 1);
 
+  // المعاينة بقت صورة حقيقية من ffmpeg — مفيش حساب قص للعرض.
+  String? _previewPath;
+  bool _previewBusy = false;
+  Timer? _debounce;
+  int _previewSeq = 0;
+  int _pvSize = 512; // لو الرسم بطيء بننزل لـ٢٥٦
+
+  /// debounce ٣٠٠ مللي — وكل طلب جديد بيلغي اللي قبله بالرقم التسلسلي.
+  void _schedulePreview() {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 300), _renderPreview);
+  }
+
+  Future<void> _renderPreview() async {
+    if (_c == null || _info == null) return;
+    final seq = ++_previewSeq;
+    final tmp = await getTemporaryDirectory();
+    final out = '${tmp.path}/pv_$seq.png';
+    if (mounted) setState(() => _previewBusy = true);
+    final (path, ms) = await FfmpegTools.previewFrame(
+      input: widget.videoPath,
+      atMs: _pos.inMilliseconds.clamp(_start.inMilliseconds, _end.inMilliseconds),
+      crop: _cropFor(_stageSize.width, _stageSize.height),
+      srcWidth: _videoW,
+      srcHeight: _videoH,
+      outPath: out,
+      size: _pvSize,
+    );
+    if (!mounted || seq != _previewSeq) return; // اتلغى لأن فيه طلب أحدث
+    setState(() {
+      _previewBusy = false;
+      if (path != null) _previewPath = path;
+    });
+    // إطار واحد أخد أكتر من ٦٠٠ مللي → نصغّر المعاينة ونجرب تاني مرة واحدة
+    if (ms > 600 && _pvSize > 256 && seq == _previewSeq) {
+      _pvSize = 256;
+      _schedulePreview();
+    }
+  }
+
   void _setRange(Duration s, Duration e) {
     setState(() {
       _start = s;
       _end = e;
     });
+    _schedulePreview();
     if (_pos < _start || _pos > _end) {
       _seeking = true;
       _c?.seekTo(_start).then((_) => _seeking = false);
@@ -147,6 +191,7 @@ class _EditorScreenState extends State<EditorScreen> {
     final stamp = DateTime.now().millisecondsSinceEpoch;
     final webp = '${tmp.path}/st_$stamp.webp';
     final opus = '${tmp.path}/st_$stamp.opus';
+    final frame = '${tmp.path}/st_${stamp}_first.png';
 
     final w = await FfmpegTools.buildSticker(
       input: widget.videoPath,
@@ -169,6 +214,16 @@ class _EditorScreenState extends State<EditorScreen> {
       _snack('مقدرناش نطلّع ستيكر بحجم مناسب. جرّب مدة أقصر أو مربع أصغر.');
       return;
     }
+
+    final (firstFrame, _) = await FfmpegTools.previewFrame(
+      input: widget.videoPath,
+      atMs: _start.inMilliseconds,
+      crop: _cropFor(_stageSize.width, _stageSize.height),
+      srcWidth: _videoW,
+      srcHeight: _videoH,
+      outPath: frame,
+      size: 512,
+    );
 
     String? soundPath;
     var note = '';
@@ -200,6 +255,7 @@ class _EditorScreenState extends State<EditorScreen> {
     await Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => PreviewScreen(
         webpPath: w,
+        framePath: firstFrame,
         opusPath: soundPath,
         durationMs: _duration.inMilliseconds,
         note: note,
@@ -253,6 +309,7 @@ class _EditorScreenState extends State<EditorScreen> {
                           if (maxX > 1) _cx = (_cx + 2 * d.delta.dx / maxX).clamp(-1.0, 1.0);
                           if (maxY > 1) _cy = (_cy + 2 * d.delta.dy / maxY).clamp(-1.0, 1.0);
                         });
+                        _schedulePreview();
                       },
                       child: Container(
                         width: g.side,
@@ -278,41 +335,39 @@ class _EditorScreenState extends State<EditorScreen> {
     });
   }
 
+  /// المعاينة = إطار حقيقي من ffmpeg بنفس أمر القص. مفيش رسم ولا حساب قص هنا.
   Widget _livePreview(double dw, double dh, double left, double top, double side) {
-    const p = 92.0;
-    final k = side <= 0 ? 1.0 : p / side;
+    const p = 104.0;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
       child: Row(
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(10),
-            child: SizedBox(
+            child: Container(
               width: p,
               height: p,
-              child: CustomPaint(
-                painter: _CheckerPainter(),
-                child: ClipRect(
-                  child: Transform.scale(
-                    scale: k,
-                    alignment: Alignment.topLeft,
-                    child: Transform.translate(
-                      offset: Offset(-left, -top),
+              color: const Color(0xFF2A211E),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (_previewPath != null)
+                    Image.file(
+                      File(_previewPath!),
+                      key: ValueKey(_previewPath),
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, __, ___) => const SizedBox(),
+                    ),
+                  if (_previewBusy)
+                    const Center(
                       child: SizedBox(
-                        width: dw,
-                        height: dh,
-                        child: FittedBox(
-                          fit: BoxFit.contain,
-                          child: SizedBox(
-                            width: _c!.value.size.width,
-                            height: _c!.value.size.height,
-                            child: VideoPlayer(_c!),
-                          ),
-                        ),
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: T.red),
                       ),
                     ),
-                  ),
-                ),
+                ],
               ),
             ),
           ),
@@ -466,7 +521,10 @@ class _EditorScreenState extends State<EditorScreen> {
                   value: _cropSize,
                   min: 0.35,
                   max: 1,
-                  onChanged: (v) => setState(() => _cropSize = v),
+                  onChanged: (v) {
+                    setState(() => _cropSize = v);
+                    _schedulePreview();
+                  },
                 ),
               ),
             ]),
@@ -479,19 +537,4 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 }
 
-class _CheckerPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final a = Paint()..color = const Color(0xFF2A211E);
-    final b = Paint()..color = const Color(0xFF3A2E29);
-    const cell = 10.0;
-    for (var y = 0; y * cell < size.height; y++) {
-      for (var x = 0; x * cell < size.width; x++) {
-        canvas.drawRect(Rect.fromLTWH(x * cell, y * cell, cell, cell), (x + y) % 2 == 0 ? a : b);
-      }
-    }
-  }
 
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
