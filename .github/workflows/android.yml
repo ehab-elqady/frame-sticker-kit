@@ -68,6 +68,12 @@ jobs:
       - name: Packages
         run: flutter pub get
 
+      # The export and preview tests run real ffmpeg/ffprobe (test/export_paths_test.dart,
+      # test/preview_matches_output_test.dart). ubuntu-latest does not ship it, and the
+      # first build-23 run failed on `ffmpeg: command not found` with 3 red tests.
+      - name: ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y ffmpeg
+
       - name: Analyze
         run: flutter analyze
 
