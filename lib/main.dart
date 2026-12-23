@@ -7,6 +7,7 @@ import 'ads.dart';
 import 'app_settings.dart';
 import 'download_log.dart';
 import 'error_log.dart';
+import 'fixed_text.dart';
 import 'ffmpeg_tools.dart';
 import 'share_intent.dart';
 import 'screens/home_screen.dart';
@@ -41,6 +42,7 @@ void main() {
 
     await step('Store.init', Store.i.init);
     await step('AppSettings.load', AppSettings.i.load);
+    await step('FixedText.load', FixedText.i.load);
     if (!Store.i.onWeb) {
       await step('ErrorLog.init', () => ErrorLog.init(Store.i.root));
       await step('DownloadLog.init', () => DownloadLog.i.init(Store.i.root));

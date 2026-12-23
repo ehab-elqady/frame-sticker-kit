@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../app_settings.dart';
+import '../fixed_text.dart';
 import '../i18n.dart';
 import '../theme.dart';
+import 'fixed_text_screen.dart';
 
 /// الإعدادات: المظهر (فاتح/غامق/حسب النظام) واللغة (عربي/إنجليزي).
 class SettingsScreen extends StatelessWidget {
@@ -43,9 +45,56 @@ class SettingsScreen extends StatelessWidget {
               onPick: (i) => s.setLang(i == 0 ? 'ar' : 'en'),
             ),
             const SizedBox(height: 18),
+            _sec(p, 'النص الثابت'),
+            _fxRow(context, p),
+            const SizedBox(height: 18),
             _sec(p, tr('about')),
             _row(p, tr('quality'), tr('high')),
             _row(p, tr('version'), '2.0 (build 12)'),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// صف بيفتح شاشة النص الثابت، وبيوضّح هل هو مفعّل وفيه إيه.
+  Widget _fxRow(BuildContext context, Pal p) {
+    final fx = FixedText.i;
+    return InkWell(
+      key: const Key('open-fixed-text'),
+      borderRadius: BorderRadius.circular(14),
+      onTap: () => Navigator.of(context)
+          .push(MaterialPageRoute(builder: (_) => const FixedTextScreen())),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+        decoration: BoxDecoration(
+          color: p.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: p.lineStrong),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('نص على كل ستيكر جديد',
+                      style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: p.text)),
+                  const SizedBox(height: 2),
+                  Text(
+                    fx.active ? fx.text.trim() : 'مقفول',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12.5, color: p.muted),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_left, color: p.muted),
           ],
         ),
       ),

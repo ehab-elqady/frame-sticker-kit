@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
 
 import '../crop.dart';
+import '../fixed_text.dart';
 import '../ffmpeg_tools.dart';
 import '../i18n.dart';
 import '../text_overlay.dart';
@@ -89,9 +90,15 @@ class EditorScreenState extends State<EditorScreen> {
 
   static const _maxMs = 10000;
 
+  /// النصوص الحالية — للاختبارات والتشخيص.
+  List<StickerText> get texts => List.unmodifiable(_texts);
+
   @override
   void initState() {
     super.initState();
+    // النص الثابت بيتحط على الستيكر الجديد بس، هنا عند الإنشاء — مش على القديم.
+    final fx = FixedText.i.toStickerText();
+    if (fx != null) _texts.add(fx);
     if (widget.testSave != null) {
       _ready = true; // مسار اختبار: مفيش فيديو
       return;
