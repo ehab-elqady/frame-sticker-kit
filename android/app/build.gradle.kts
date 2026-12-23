@@ -24,7 +24,10 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.otlbx.laqta"
+        // 2026-12-23: a separate install for the user's phone while an older build
+        // with a different signing key stays on the device. Only applicationId
+        // changes; namespace, signing config and the Arabic label stay as they are.
+        applicationId = "com.otlbx.laqta.dev"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 24
