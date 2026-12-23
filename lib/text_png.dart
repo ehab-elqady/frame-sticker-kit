@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -42,8 +43,14 @@ class TextOverlay {
     for (final t in texts) {
       if (t.text.trim().isEmpty) continue;
       final fill = _painter(t, size.width);
+      // النص بيتوسّط على الموضع، بس ما يخرجش بره الستيكر: المواضع الطرفية
+      // (٠.٨٢) مع نص طويل كانت بتقص الكلمة على الحرف.
+      final rawX = t.pos.dx * size.width - fill.width / 2;
+      final rawY = t.pos.dy * size.height - fill.height / 2;
       final offset = Offset(
-          t.pos.dx * size.width - fill.width / 2, t.pos.dy * size.height - fill.height / 2);
+        rawX.clamp(0.0, math.max(0.0, size.width - fill.width)),
+        rawY.clamp(0.0, math.max(0.0, size.height - fill.height)),
+      );
       if (t.outline) {
         _painter(t, size.width, stroke: true).paint(canvas, offset);
       }
