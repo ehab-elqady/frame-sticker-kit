@@ -66,7 +66,22 @@ ThemeData _theme(Brightness b) {
   );
 }
 
+/// صور حقيقية في اللقطات: `Image.file` بيفك تشفيره في زمن حقيقي، فالـpump
+/// لازم يحصل **جوه** `runAsync` (وإلا الـframe بيتعمل في fake-async والكولباك
+/// الحقيقي مش بيوصل). precacheImage لوحده بيعمل deadlock هنا.
+Future<void> _decodeImages(WidgetTester tester) async {
+  await tester.runAsync(() async {
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 40));
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+    }
+  });
+  await tester.pump(const Duration(milliseconds: 40));
+}
+
 Future<void> _shot(WidgetTester tester, GlobalKey key, String name) async {
+  // كل لقطة بتفك صورها الأول — وإلا الصور بتطلع مربعات فاضية.
+  await _decodeImages(tester);
   await tester.runAsync(() async {
     final b = key.currentContext!.findRenderObject() as RenderRepaintBoundary;
     final img = await b.toImage(pixelRatio: 2);
@@ -130,10 +145,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       // فك تشفير حقيقي: بنسيب الـevent loop الحقيقي يشتغل شوية بدل precacheImage
       // اللي بيعمل deadlock جوه fake-async.
-      await tester.runAsync(() async {
-        await Future<void>.delayed(const Duration(milliseconds: 200));
-      });
-      await tester.pump(const Duration(milliseconds: 50));
+      await _decodeImages(tester);
       await _shot(tester, key, '02-editor-image-$mode');
       await tester.binding.setSurfaceSize(null);
     });
@@ -156,10 +168,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       // فك تشفير حقيقي: بنسيب الـevent loop الحقيقي يشتغل شوية بدل precacheImage
       // اللي بيعمل deadlock جوه fake-async.
-      await tester.runAsync(() async {
-        await Future<void>.delayed(const Duration(milliseconds: 200));
-      });
-      await tester.pump(const Duration(milliseconds: 50));
+      await _decodeImages(tester);
       await _shot(tester, key, '03-editor-video-$mode');
       await tester.binding.setSurfaceSize(null);
     });
@@ -232,10 +241,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       // فك تشفير حقيقي: بنسيب الـevent loop الحقيقي يشتغل شوية بدل precacheImage
       // اللي بيعمل deadlock جوه fake-async.
-      await tester.runAsync(() async {
-        await Future<void>.delayed(const Duration(milliseconds: 200));
-      });
-      await tester.pump(const Duration(milliseconds: 50));
+      await _decodeImages(tester);
       await _shot(tester, key, '06-pack-$mode');
       await tester.binding.setSurfaceSize(null);
     });
@@ -312,10 +318,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       // فك تشفير حقيقي: بنسيب الـevent loop الحقيقي يشتغل شوية بدل precacheImage
       // اللي بيعمل deadlock جوه fake-async.
-      await tester.runAsync(() async {
-        await Future<void>.delayed(const Duration(milliseconds: 200));
-      });
-      await tester.pump(const Duration(milliseconds: 50));
+      await _decodeImages(tester);
       await _shot(tester, key, '10-result-$mode');
       await tester.binding.setSurfaceSize(null);
     });
