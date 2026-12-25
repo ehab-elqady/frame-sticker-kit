@@ -39,3 +39,13 @@ String keepSegmentsFilter(List<Range> segments) {
 
 int keptDurationMs(List<Range> segments) =>
     segments.fold(0, (sum, s) => sum + (s.toMs - s.fromMs));
+
+/// فلتر ffmpeg للصوت: نفس الفترات المطلوبة (بدون setpts للفيديو).
+String keepSegmentsAudioFilter(List<Range> segments) {
+  if (segments.isEmpty) return '';
+  final parts = segments
+      .map((s) =>
+          'between(t,${(s.fromMs / 1000).toStringAsFixed(3)},${(s.toMs / 1000).toStringAsFixed(3)})')
+      .join('+');
+  return "aselect='$parts',asetpts=N/SR/TB,";
+}

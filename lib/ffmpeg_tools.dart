@@ -8,6 +8,7 @@ import 'package:ffmpeg_kit_flutter_new_full/ffprobe_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_full/return_code.dart';
 
 import 'crop.dart';
+import 'ffmpeg_cmd.dart';
 import 'segments.dart';
 import 'text_overlay.dart';
 
@@ -90,7 +91,7 @@ class FfmpegTools {
     // مقطع واحد) فبنسيب المصدر كامل ونختار الفترات بفلتر select.
     final segs = keepSegments(
         startMs: startMs, endMs: startMs + durationMs, excluded: exclude);
-    final selFilter = keepSegmentsFilter(segs);
+    final selFilter = exclude.isEmpty ? '' : keepSegmentsFilter(segs);
     final span = '-ss $start -t $secs -i "$input" ';
     final src = selFilter.isEmpty ? span : '-i "$input" ';
 
@@ -316,14 +317,18 @@ class FfmpegTools {
     required int startMs,
     required int durationMs,
     required String outPath,
+    List<Range> exclude = const [],
+    bool loop = false,
     void Function(String msg)? onLog,
   }) async {
-    final secs = (durationMs / 1000).toStringAsFixed(3);
-    final start = (startMs / 1000).toStringAsFixed(3);
-    final cmd = '-y -ss $start -t $secs -i "$input" -vn '
-        '-ac 1 -ar 48000 -c:a libopus -b:a 32k '
-        '-af "loudnorm,aresample=48000:async=1:first_pts=0" '
-        '-map_metadata -1 "$outPath"';
+    // بند ٤+٥: نفس فترات الفيديو، وملف صوت برّه بيتكرر لو أقصر من المقطع.
+    final cmd = FfmpegCmd.sound(
+        input: input,
+        startMs: startMs,
+        durationMs: durationMs,
+        outPath: outPath,
+        exclude: exclude,
+        loop: loop);
     final s = await FFmpegKit.execute(cmd);
     final rc = await s.getReturnCode();
     if (!ReturnCode.isSuccess(rc)) {

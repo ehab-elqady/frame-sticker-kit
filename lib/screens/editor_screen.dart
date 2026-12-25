@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
 
@@ -69,6 +70,9 @@ class EditorScreenState extends State<EditorScreen> {
   Duration _end = Duration.zero;
   // بند ٤: فترات مستبعدة (نطاقات، مش إطار بإطار).
   final List<Range> _excluded = [];
+  // بند ٥: مصدر الصوت — صوت الفيديو / ملف تاني / بدون.
+  String _soundSrc = 'video';
+  String? _soundFile;
   Duration? _exFrom;
   Duration _pos = Duration.zero;
   bool _seeking = false;
@@ -270,6 +274,64 @@ class EditorScreenState extends State<EditorScreen> {
     });
   }
 
+  /// بند ٥: اختيار ملف صوت من برّه. بيتكرر لو أقصر من المقطع.
+  Future<void> _pickSound() async {
+    final picked = await FilePicker.pickFile(type: FileType.audio);
+    if (picked?.path == null) return;
+    setState(() {
+      _soundFile = picked!.path;
+      _soundSrc = 'file';
+    });
+  }
+
+  Widget _soundRow() {
+    final p = Pal.of(context);
+    Widget chip(String id, String label, VoidCallback onTap) {
+      final on = _soundSrc == id;
+      return Padding(
+        padding: const EdgeInsetsDirectional.only(end: 8),
+        child: SizedBox(
+          height: 34,
+          child: OutlinedButton(
+            onPressed: onTap,
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              side: BorderSide(color: on ? p.accent : p.muted),
+              backgroundColor: on ? p.pill : null,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(999)),
+            ),
+            child: Text(label,
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: on ? FontWeight.w800 : FontWeight.w500,
+                    color: on ? p.accentOnPill : p.muted)),
+          ),
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(children: [
+        Text(tr('sound_src'), style: TextStyle(fontSize: 12, color: p.muted)),
+        const SizedBox(width: 8),
+        chip('video', tr('sound_from_video'), () => setState(() {
+              _soundSrc = 'video';
+              _soundFile = null;
+            })),
+        chip('file', tr('sound_from_file'), _pickSound),
+        chip('none', tr('sound_none'), () => setState(() {
+              _soundSrc = 'none';
+              _soundFile = null;
+            })),
+        if (_soundSrc == 'file' && _soundFile != null)
+          Text(File(_soundFile!).uri.pathSegments.last,
+              style: TextStyle(fontSize: 11, color: p.muted)),
+      ]),
+    );
+  }
+
   Widget _excludeRow() {
     final p = Pal.of(context);
     final kept = keptDurationMs(keepSegments(
@@ -442,14 +504,25 @@ class EditorScreenState extends State<EditorScreen> {
 
     String? soundPath;
     var note = '';
-    if (!_hasAudio) {
+    final keptMs = keptDurationMs(keepSegments(
+        startMs: _start.inMilliseconds,
+        endMs: _end.inMilliseconds,
+        excluded: _excluded));
+    if (_soundSrc == 'none') {
+      note = 'هيتحفظ ستيكر بدون صوت.';
+    } else if (_soundSrc == 'file' && _soundFile == null) {
+      note = 'مفيش ملف صوت متحدد، فهيتحفظ ستيكر صامت.';
+    } else if (_soundSrc == 'video' && !_hasAudio) {
       note = 'الفيديو ده مفيش فيه صوت، فهيتحفظ ستيكر صامت.';
     } else {
       setState(() => _progress = tr('sound_step'));
+      final fromFile = _soundSrc == 'file';
       final s = await FfmpegTools.buildSound(
-        input: _path,
-        startMs: _start.inMilliseconds,
-        durationMs: _duration.inMilliseconds,
+        input: fromFile ? _soundFile! : _path,
+        startMs: fromFile ? 0 : _start.inMilliseconds,
+        durationMs: keptMs,
+        exclude: fromFile ? const [] : _excluded,
+        loop: fromFile,
         outPath: opus,
         onLog: (m) {
           if (mounted) setState(() => _progress = m);
@@ -470,7 +543,7 @@ class EditorScreenState extends State<EditorScreen> {
         webp: w,
         frame: firstFrame,
         opus: soundPath,
-        ms: _duration.inMilliseconds,
+        ms: keptMs,
         note: note,
       );
       _mode = 'result'; // نفس الشاشة — مفيش تنقّل
@@ -956,6 +1029,8 @@ class EditorScreenState extends State<EditorScreen> {
             ]),
             const SizedBox(height: 8),
             _excludeRow(),
+            const SizedBox(height: 8),
+            _soundRow(),
             const SizedBox(height: 10),
           ],
           Row(children: [
