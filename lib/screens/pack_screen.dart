@@ -10,6 +10,7 @@ import '../ffmpeg_tools.dart';
 import '../models.dart';
 import '../pack_share.dart';
 import '../store.dart';
+import '../sticker_filter.dart';
 import '../theme.dart';
 import '../wa.dart';
 import 'sticker_text_screen.dart';
@@ -26,6 +27,15 @@ class _PackScreenState extends State<PackScreen> {
   Pack? get pack => Store.i.byId(widget.packId);
   bool _busy = false;
   final Set<String> _selected = {};
+  // بند ٧: فلتر بالوصف/الإيموجي + تحديد الكل.
+  final _search = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   Future<void> _export() async {
     final p = pack!;
@@ -259,6 +269,7 @@ class _PackScreenState extends State<PackScreen> {
     if (p == null) return const Scaffold(body: Center(child: Text('الحزمة مش موجودة')));
     final selecting = _selected.isNotEmpty;
     final ordered = Store.i.stickersOrdered(p);
+    final shown = filterStickers(ordered, _query);
     return Scaffold(
       appBar: AppBar(
         backgroundColor: T.ink,
@@ -286,14 +297,48 @@ class _PackScreenState extends State<PackScreen> {
                 style: const TextStyle(color: T.ink, fontWeight: FontWeight.w700),
               ),
             ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: TextField(
+              key: const Key('pack-filter'),
+              controller: _search,
+              onChanged: (v) => setState(() => _query = v),
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                hintText: 'فلتر بالوصف أو الإيموجي',
+                prefixIcon: const Icon(Icons.search, size: 20),
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(
+                        key: const Key('pack-filter-clear'),
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: () => setState(() {
+                          _search.clear();
+                          _query = '';
+                        }),
+                      ),
+                isDense: true,
+              ),
+            ),
+          ),
+          if (_query.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text('${shown.length} من ${ordered.length}',
+                    key: const Key('filter-count'),
+                    style: TextStyle(fontSize: 12, color: Pal.of(context).muted)),
+              ),
+            ),
           Expanded(
             child: GridView.builder(
               padding: const EdgeInsets.all(16),
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 3, mainAxisSpacing: 12, crossAxisSpacing: 12),
-              itemCount: ordered.length,
+              itemCount: shown.length,
               itemBuilder: (_, i) {
-                final s = ordered[i];
+                final s = shown[i];
                 final f = Store.i.stickerFile(p, s);
                 final sel = _selected.contains(s.id);
                 return GestureDetector(
@@ -382,10 +427,19 @@ class _PackScreenState extends State<PackScreen> {
                   SoftButton('حذف المحددين (${_selected.length})', icon: Icons.delete_outline,
                       dark: true, onTap: _deleteSelected),
                   const SizedBox(height: 10),
+                  if (shown.length != _selected.length)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: SoftButton('تحديد الكل (${shown.length})', icon: Icons.done_all,
+                          dark: true,
+                          onTap: () => setState(() => _selected.addAll(shown.map((e) => e.id)))),
+                    ),
                   SoftButton('إلغاء الاختيار', dark: true, onTap: () => setState(() => _selected.clear())),
                 ] else ...[
-                  SoftButton('تصدير جزء من الحزمة', icon: Icons.checklist, dark: true,
-                      onTap: () => setState(() => _selected.add(p.stickers.first.id))),
+                  SoftButton('تحديد الكل (${shown.length})', icon: Icons.checklist, dark: true,
+                      onTap: shown.isEmpty
+                          ? null
+                          : () => setState(() => _selected.addAll(shown.map((e) => e.id)))),
                   const SizedBox(height: 10),
                   RedButton(p.canExport ? 'إضافة لواتساب' : 'ناقصة — محتاج 3 ستيكرات',
                       busy: _busy, onTap: p.canExport && !_busy ? _export : null),
