@@ -19,7 +19,12 @@ class SettingsScreen extends StatelessWidget {
     final s = AppSettings.i;
     return Scaffold(
       backgroundColor: p.bg,
-      appBar: AppBar(title: Text(tr('settings'))),
+      appBar: AppBar(
+        // ألوان الشريط من الثيم — الافتراضي كان بيطلع رمادي على رمادي في الغامق.
+        backgroundColor: p.bg,
+        foregroundColor: p.text,
+        title: Text(tr('settings'), style: TextStyle(color: p.text)),
+      ),
       body: AnimatedBuilder(
         animation: s,
         builder: (context, _) => ListView(

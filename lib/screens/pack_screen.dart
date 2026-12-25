@@ -273,9 +273,11 @@ class _PackScreenState extends State<PackScreen> {
     final shown = filterStickers(ordered, _query);
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: T.ink,
+        // من الثيم: الشريط كان أسود محفور فيطلع أسود في الوضع الفاتح.
+        backgroundColor: Pal.of(context).surface,
+        foregroundColor: Pal.of(context).text,
         elevation: 0,
-        title: Text(p.name),
+        title: Text(p.name, style: TextStyle(color: Pal.of(context).text)),
         actions: [
           IconButton(onPressed: _rename, icon: const Icon(Icons.edit), tooltip: 'تعديل الاسم'),
           IconButton(onPressed: _deletePack, icon: const Icon(Icons.delete), tooltip: 'حذف الحزمة'),
@@ -289,13 +291,14 @@ class _PackScreenState extends State<PackScreen> {
               margin: const EdgeInsets.all(16),
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: T.beige,
+                color: Pal.of(context).surface,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: T.red, width: 2),
+                border: Border.all(color: Pal.of(context).accent, width: 2),
               ),
               child: Text(
                 'الحزمة ناقصة: فيها ${p.count} من ${Wa.minStickers}. التصدير لواتساب هيفتح لما تكمّل 3.',
-                style: const TextStyle(color: T.ink, fontWeight: FontWeight.w700),
+                style: TextStyle(
+                    color: Pal.of(context).text, fontWeight: FontWeight.w700),
               ),
             ),
           Padding(
@@ -349,7 +352,8 @@ class _PackScreenState extends State<PackScreen> {
                   onLongPress: () => _deleteSticker(s),
                   child: Container(
                     decoration: BoxDecoration(
-                      color: T.ink2,
+                      // من الثيم: في الفاتح فاتح وفي الغامق غامق.
+                      color: Pal.of(context).surface2,
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(color: sel ? T.red : Colors.transparent, width: 3),
                     ),
@@ -360,7 +364,7 @@ class _PackScreenState extends State<PackScreen> {
                         if (f.existsSync())
                           Image.file(f, fit: BoxFit.cover)
                         else
-                          const Icon(Icons.broken_image, color: T.beigeDeep),
+                          Icon(Icons.broken_image, color: Pal.of(context).muted),
                         Align(
                           alignment: Alignment.topRight,
                           child: IconButton(
@@ -369,7 +373,7 @@ class _PackScreenState extends State<PackScreen> {
                             icon: Icon(
                               s.pinned ? Icons.push_pin : Icons.push_pin,
                               size: 18,
-                              color: s.pinned ? T.red : Colors.white70,
+                              color: s.pinned ? Pal.of(context).accent : Pal.of(context).onPill,
                             ),
                             onPressed: () async {
                               await Store.i.setStickerPinned(p, s, !s.pinned);
@@ -393,11 +397,11 @@ class _PackScreenState extends State<PackScreen> {
                               margin: const EdgeInsets.all(6),
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                               decoration: BoxDecoration(
-                                color: T.ink.withValues(alpha: 0.72),
+                                color: const Color(0xCC111214),
                                 borderRadius: BorderRadius.circular(999),
                               ),
                               child: Text(s.emojis.take(3).join(' '),
-                                  style: const TextStyle(fontSize: 13, color: Colors.white)),
+                                  style: const TextStyle(fontSize: 13, color: Color(0xFFFFFFFF))),
                             ),
                           ),
                       ],
@@ -408,7 +412,7 @@ class _PackScreenState extends State<PackScreen> {
             ),
           ),
           Container(
-            color: T.ink,
+            color: Pal.of(context).surface,
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -417,27 +421,30 @@ class _PackScreenState extends State<PackScreen> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: Text('${_selected.length} محددين',
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Colors.white70)),
+                        style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: Pal.of(context).text)),
                   ),
                   SoftButton('تصدير ${_selected.length} كحزمة جديدة', icon: Icons.call_split,
-                      dark: true, onTap: _selected.length >= Wa.minStickers ? _partialExport : null),
+                      dark: Pal.of(context).dark, onTap: _selected.length >= Wa.minStickers ? _partialExport : null),
                   const SizedBox(height: 10),
                   SoftButton('نقل لمجموعة تانية', icon: Icons.drive_file_move,
-                      dark: true, onTap: _moveSelected),
+                      dark: Pal.of(context).dark, onTap: _moveSelected),
                   const SizedBox(height: 10),
                   SoftButton('حذف المحددين (${_selected.length})', icon: Icons.delete,
-                      dark: true, onTap: _deleteSelected),
+                      dark: Pal.of(context).dark, onTap: _deleteSelected),
                   const SizedBox(height: 10),
                   if (shown.length != _selected.length)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),
                       child: SoftButton('تحديد الكل (${shown.length})', icon: Icons.done_all,
-                          dark: true,
+                          dark: Pal.of(context).dark,
                           onTap: () => setState(() => _selected.addAll(shown.map((e) => e.id)))),
                     ),
-                  SoftButton('إلغاء الاختيار', dark: true, onTap: () => setState(() => _selected.clear())),
+                  SoftButton('إلغاء الاختيار', dark: Pal.of(context).dark, onTap: () => setState(() => _selected.clear())),
                 ] else ...[
-                  SoftButton('تحديد الكل (${shown.length})', icon: Icons.checklist, dark: true,
+                  SoftButton('تحديد الكل (${shown.length})', icon: Icons.checklist, dark: Pal.of(context).dark,
                       onTap: shown.isEmpty
                           ? null
                           : () => setState(() => _selected.addAll(shown.map((e) => e.id)))),
@@ -446,7 +453,7 @@ class _PackScreenState extends State<PackScreen> {
                       busy: _busy, onTap: p.canExport && !_busy ? _export : null),
                   const SizedBox(height: 10),
                   SoftButton('مشاركة الحزمة (بلوتوث / واي فاي)', icon: Icons.ios_share,
-                      dark: true, onTap: _busy ? null : () => _sharePack(p)),
+                      dark: Pal.of(context).dark, onTap: _busy ? null : () => _sharePack(p)),
                 ],
               ],
             ),

@@ -85,10 +85,14 @@ class PickScreen extends StatelessWidget {
                   onPressed: () => Navigator.of(context).maybePop(),
                 ),
               ),
+              // بدون `height` مضغوط: 1.1 كان بيقص أعلى الحروف العربية
+              // (الهمزة والشدّة) لأن ارتفاع السطر أقل من ارتفاع الحرف،
+              // وTextOverflow.clip الافتراضي بيقطع الزيادة. ارتفاع الخط
+              // الطبيعي (Cairo ≈ 1.36) بيسع الحروف كلها.
               Text(tr('create'),
                   textAlign: TextAlign.start,
                   style: TextStyle(
-                      fontSize: 34, height: 1.1, fontWeight: FontWeight.w800, color: p.text)),
+                      fontSize: 34, fontWeight: FontWeight.w800, color: p.text)),
               const SizedBox(height: 6),
               Text(tr('create_sub'),
                   textAlign: TextAlign.start,
