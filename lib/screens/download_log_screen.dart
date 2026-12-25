@@ -62,6 +62,26 @@ class _DownloadLogScreenState extends State<DownloadLogScreen> {
 
   String _mb(int bytes) => '${(bytes / 1048576).toStringAsFixed(1)} م.ب';
 
+  /// بند ١ من ٢٣/١٢: حذف كل السجل.
+  Future<void> _confirmDeleteAll() async {
+    final n = DownloadLog.i.entries.length;
+    if (n == 0) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('حذف $n من السجل؟'),
+        content: const Text('ده بيمسح سجل المحاولات بس — الملفات والستيكرات مش بتتأثر.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('إلغاء')),
+          TextButton(onPressed: () => Navigator.of(c).pop(true), child: Text('حذف ($n)')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    DownloadLog.i.deleteIds(DownloadLog.i.entries.map((e) => e.id).toList());
+    setState(() {});
+  }
+
   Future<void> _confirmClearCache() async {
     final n = MediaCache.i.listing().length;
     final ok = await showDialog<bool>(
@@ -133,6 +153,13 @@ class _DownloadLogScreenState extends State<DownloadLogScreen> {
             icon: Icon(Icons.cleaning_services_outlined, color: p.text),
             onPressed: _confirmClearCache,
           ),
+          if (!_selecting && DownloadLog.i.entries.isNotEmpty)
+            IconButton(
+              key: const Key('log-delete-all'),
+              tooltip: 'حذف الكل',
+              icon: Icon(Icons.delete_sweep_outlined, color: p.error),
+              onPressed: _confirmDeleteAll,
+            ),
           if (!_selecting && DownloadLog.i.entries.isNotEmpty)
             IconButton(
               key: const Key('log-select-all'),

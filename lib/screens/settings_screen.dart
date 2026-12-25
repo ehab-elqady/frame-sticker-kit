@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_settings.dart';
 import '../app_info.dart';
+import '../license.dart';
 import '../fixed_text.dart';
 import '../i18n.dart';
 import '../theme.dart';
@@ -53,6 +54,7 @@ class SettingsScreen extends StatelessWidget {
             _infoRow(context, p),
             _sec(p, 'الشعار'),
             _logoSwitch(p),
+            _paidSwitch(p),
             const SizedBox(height: 18),
             _sec(p, tr('about')),
             _row(p, tr('quality'), tr('high')),
@@ -110,6 +112,48 @@ class SettingsScreen extends StatelessWidget {
   /// الشعار: أيقونة التطبيق + «لقطة» في الركن المقابل للنص الثابت.
   /// صف عادي مش ListTile: الخلفية الملونة على Container بتخفي خلفية الـListTile
   /// وبتفشّل تأكيد Flutter (شوف settings_shots_test).
+  /// مفتاح النسخة المدفوعة — محلي وبسيط، من غير أي نظام دفع.
+  Widget _paidSwitch(Pal p) {
+    // الشاشة Stateless، فبنعيد بناء الصف بس بعد تغيير المفتاح.
+    return StatefulBuilder(builder: (context, setLocal) => _paidBox(p, setLocal));
+  }
+
+  Widget _paidBox(Pal p, StateSetter setLocal) {
+    return Container(
+      key: const Key('paid-row'),
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+      decoration: BoxDecoration(
+        color: p.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: p.lineStrong),
+      ),
+      child: Row(children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('النسخة المدفوعة',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: p.text)),
+              const SizedBox(height: 2),
+              Text(
+                  License.i.paid
+                      ? 'مفتوحة: الشعار اختياري.'
+                      : 'مقفولة: الشعار بيظهر على كل ستيكر جديد.',
+                  style: TextStyle(fontSize: 12.5, height: 1.4, color: p.muted)),
+            ],
+          ),
+        ),
+        Switch(
+          key: const Key('paid-switch'),
+          value: License.i.paid,
+          activeThumbColor: p.pill,
+          onChanged: (v) => License.i.setPaid(v).then((_) => setLocal(() {})),
+        ),
+      ]),
+    );
+  }
+
   Widget _logoSwitch(Pal p) {
     final info = AppInfo.i;
     return Container(
@@ -132,7 +176,10 @@ class SettingsScreen extends StatelessWidget {
                         fontWeight: FontWeight.w700,
                         color: p.text)),
                 const SizedBox(height: 2),
-                Text('صغير في الركن المقابل للنص الثابت، وبيزوّد سطر حقوق التطبيق.',
+                Text(
+                    License.i.logoForced
+                        ? 'صغير في الركن المقابل للنص الثابت. في النسخة المجانية الشعار إجباري.'
+                        : 'صغير في الركن المقابل للنص الثابت، وبيزوّد سطر حقوق التطبيق.',
                     style: TextStyle(fontSize: 12.5, height: 1.4, color: p.muted)),
               ],
             ),
@@ -144,7 +191,8 @@ class SettingsScreen extends StatelessWidget {
               key: const Key('logo-switch'),
               value: info.logoOn,
               activeThumbColor: p.pill,
-              onChanged: (v) => info.setLogoOn(v),
+              // مجانية ⇒ مقفول على «شغال». مدفوعة ⇒ المستخدم يختار.
+              onChanged: License.i.logoForced ? null : (v) => info.setLogoOn(v),
             ),
           ),
         ],

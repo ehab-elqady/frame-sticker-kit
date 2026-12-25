@@ -767,7 +767,13 @@ class EditorScreenState extends State<EditorScreen> {
           return const Center(child: CircularProgressIndicator(color: T.red));
         }
         return Column(children: [
-          Expanded(child: _stage()),
+          // بند تصميم (٢٥/١٢): في وضع الصورة المسرح مربع، فمفيش مساحة سودة
+          // فاضية تحته. الفيديو بيفضل ياخد المساحة كلها.
+          Expanded(
+            child: _isImage
+                ? Center(child: AspectRatio(aspectRatio: 1, child: _stage()))
+                : _stage(),
+          ),
           ConstrainedBox(
             constraints: BoxConstraints(
                 maxHeight: MediaQuery.of(context).size.height * 0.52),
@@ -1102,15 +1108,20 @@ class EditorScreenState extends State<EditorScreen> {
             Row(children: [
               Text(tr('box_size'), style: TextStyle(fontSize: 13, color: p.muted)),
               Expanded(
-                child: Slider(
-                  key: const Key('box-size'),
-                  value: _cropSize.clamp(0.2, 2.0),
-                  min: 0.2,
-                  max: 2.0,
-                  onChanged: (v) {
-                    setSheet(() => _cropSize = v);
-                    setState(() {});
-                  },
+                // اتجاه LTR مقصود: الشيت عربي، والسلايدر في RTL بيقلب المحور
+                // فالتكبير يبقى لليسار. المطلوب: الزيادة لليمين = تكبير.
+                child: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Slider(
+                    key: const Key('box-size'),
+                    value: _cropSize.clamp(0.2, 2.0),
+                    min: 0.2,
+                    max: 2.0,
+                    onChanged: (v) {
+                      setSheet(() => _cropSize = v);
+                      setState(() {});
+                    },
+                  ),
                 ),
               ),
             ]),

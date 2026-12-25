@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'license.dart';
+
 /// الوصف والحقوق: نصين ثابتين بيتكتبوا مرة، وبيتحفظوا **مع كل ستيكر جديد**
 /// وقت إنشائه، وبيظهروا في معلومات الستيكر جوه الحزمة.
 /// الستيكرات القديمة مش بتتغير — الحقول الجديدة بتتقرا فاضية لو مش موجودة.
@@ -14,8 +16,8 @@ class AppInfo extends ChangeNotifier {
 
   /// رقم النسخة الظاهر في الإعدادات — مصدر واحد. متطابق مع `pubspec.yaml`
   /// (test/app_info_test.dart بيتأكد)، و`appBuildNumber` هو اللي الـCI بيحطه.
-  static const appVersion = '1.0.23';
-  static const appBuildNumber = 2024;
+  static const appVersion = '1.0.24';
+  static const appBuildNumber = 25;
   static const versionLabel = '$appVersion ($appBuildNumber)';
 
   /// سطر حقوق التطبيق — بيتزوّد لوحده لما الشعار يكون شغال.
@@ -28,13 +30,16 @@ class AppInfo extends ChangeNotifier {
   String get description => _description;
   String get rights => _rights;
 
-  /// هل الشعار شغال؟ (بيتظبط مع بند الشعار)
-  bool get logoOn => _logoOn;
+  /// هل الشعار شغال؟ في النسخة المجانية إجباري (بند ١٠ من ٢٣/١٢)،
+  /// وفي المدفوعة بيتبع اختيار المستخدم.
+  bool get logoOn => _logoOn || License.i.logoForced;
 
   /// الحقوق زي ما بتتحفظ: النص + سطر التطبيق لو الشعار شغال.
   String get rightsWithApp {
     final r = _rights.trim();
-    if (!_logoOn) return r;
+    // بيتبع الشعار الفعلي (logoOn) مش سويتش المستخدم، عشان في النسخة
+    // المجانية الشعار إجباري وسطر الحقوق لازم يروح معاه.
+    if (!logoOn) return r;
     return r.isEmpty ? appRightsLine : '$r\n$appRightsLine';
   }
 

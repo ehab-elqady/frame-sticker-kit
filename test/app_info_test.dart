@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:laqta/app_info.dart';
+import 'package:laqta/license.dart';
 import 'package:laqta/models.dart';
 import 'dart:io';
 
@@ -28,7 +29,11 @@ void main() {
   });
 
   test('سطر حقوق التطبيق بيتزوّد بس لما الشعار يكون شغال', () async {
+    // النسخة المدفوعة عشان السويتش هو اللي يتحكم (بند ١٠ من ٢٣/١٢:
+    // في المجانية الشعار إجباري).
+    await License.i.setPaid(true);
     await AppInfo.i.setRights('الفيديو مش ملكي');
+    await AppInfo.i.setLogoOn(false);
     expect(AppInfo.i.logoOn, isFalse);
     expect(AppInfo.i.rightsWithApp, 'الفيديو مش ملكي');
 

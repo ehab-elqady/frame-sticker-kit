@@ -152,15 +152,15 @@ class _SaveSheetState extends State<SaveSheet> {
           onPressed: onTap,
           style: OutlinedButton.styleFrom(
             padding: const EdgeInsets.symmetric(horizontal: 10),
-            side: BorderSide(color: on ? pal.accent : pal.muted),
+            side: BorderSide(color: on ? pal.accent : pal.lineStrong, width: on ? 1 : 1.5),
             backgroundColor: on ? pal.pill : null,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
           ),
           child: Text(label,
               style: TextStyle(
                   fontSize: 12,
-                  fontWeight: on ? FontWeight.w800 : FontWeight.w500,
-                  color: on ? pal.accentOnPill : pal.muted)),
+                  fontWeight: on ? FontWeight.w800 : FontWeight.w600,
+                  color: on ? pal.accentOnPill : pal.text)),
         ),
       );
 
