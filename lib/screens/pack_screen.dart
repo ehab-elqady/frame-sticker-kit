@@ -373,7 +373,7 @@ class _PackScreenState extends State<PackScreen> {
                             icon: Icon(
                               s.pinned ? Icons.push_pin : Icons.push_pin,
                               size: 18,
-                              color: s.pinned ? Pal.of(context).accent : Pal.of(context).onPill,
+                              color: s.pinned ? Pal.of(context).accent : Pal.of(context).muted,
                             ),
                             onPressed: () async {
                               await Store.i.setStickerPinned(p, s, !s.pinned);

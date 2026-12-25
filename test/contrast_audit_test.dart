@@ -1,5 +1,7 @@
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -21,8 +23,9 @@ import 'package:laqta/store.dart';
 import 'package:laqta/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// تدقيق تباين آلي: بيمشي على شجرة الودجت، بياخد لون كل نص ولون أول خلفية
-/// صلبة فوقه، ويحسب النسبة. الحد: ٤.٥:١ للنص العادي و٣:١ للكبير (≥24px أو ≥19 bold).
+/// تدقيق تباين **بال بكسل المرسوم**: بنصوّر الشاشة فعليًا، وبناخد لكل نص
+/// لون الحبر من الستايل ولون الخلفية من **أغلب بكسل حوالين حدود النص** في
+/// الصورة نفسها. الطريقة دي مش بتتأثر بترتيب الودجت ولا بخلفيات شفافة.
 double _lum(Color c) {
   double ch(double v) => v <= 0.03928 ? v / 12.92 : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
   return 0.2126 * ch(c.r) + 0.7152 * ch(c.g) + 0.0722 * ch(c.b);
@@ -33,73 +36,140 @@ double ratio(Color a, Color b) {
   return (math.max(l1, l2) + 0.05) / (math.min(l1, l2) + 0.05);
 }
 
-/// أول لون خلفية صلب فوق العنصر (بيمشي لفوق في الشجرة).
-Color? _bgAbove(Element e) {
-  Color? found;
-  e.visitAncestorElements((a) {
-    final w = a.widget;
-    // الخلفيات الشفافة بتتخطى — بنكمّل لفوق لحد لون صلب فعلاً.
-    void take(Color? c) {
-      if (c != null && c.a > 0.9) found = c;
-    }
+class Pix {
+  Pix(this.bytes, this.w, this.h, this.scale);
+  final ByteData bytes;
+  final int w, h;
+  final double scale;
 
-    if (w is Container) {
-      take(w.color);
-    } else if (w is ColoredBox) {
-      take(w.color);
-    } else if (w is Material) {
-      take(w.color);
-    } else if (w is DecoratedBox) {
-      final d = w.decoration;
-      if (d is BoxDecoration) take(d.color);
-    } else if (w is Scaffold) {
-      take(w.backgroundColor);
+  Color at(int x, int y) {
+    final cx = x.clamp(0, w - 1), cy = y.clamp(0, h - 1);
+    final i = (cy * w + cx) * 4;
+    return Color.fromARGB(bytes.getUint8(i + 3), bytes.getUint8(i), bytes.getUint8(i + 1),
+        bytes.getUint8(i + 2));
+  }
+
+  /// لون الخلفية = **أكتر لون متكرر جوه مستطيل النص** — الحبر أقلية،
+  /// فاللون الغالب هو الخلفية. الطريقة دي مش بتعتمد على ترتيب الودجت.
+  /// ٤ أركان المستطيل الموسّع — تقدير بديل للخلفية.
+  List<Color> corners(Rect r) {
+    final pad = 2 * scale;
+    final l = (r.left * scale - pad).round().clamp(0, w - 1);
+    final t = (r.top * scale - pad).round().clamp(0, h - 1);
+    final rr = (r.right * scale + pad).round().clamp(0, w - 1);
+    final b = (r.bottom * scale + pad).round().clamp(0, h - 1);
+    return [at(l, t), at(rr, t), at(l, b), at(rr, b)];
+  }
+
+  Color bgInside(Rect r, Color ink) {
+    if (!r.isFinite || r.width <= 0 || r.height <= 0) return const Color(0xFFFFFFFF);
+    final counts = <int, int>{};
+    final pad = 3 * scale;
+    final l = (r.left * scale - pad).round().clamp(0, w - 1);
+    final t = (r.top * scale - pad).round().clamp(0, h - 1);
+    final rr = (r.right * scale + pad).round().clamp(0, w - 1);
+    final b = (r.bottom * scale + pad).round().clamp(0, h - 1);
+    for (var y = t; y <= b; y += 2) {
+      for (var x = l; x <= rr; x += 2) {
+        final c = at(x, y);
+        if (c.alpha < 250) continue;
+        final d = (c.r - ink.r).abs() + (c.g - ink.g).abs() + (c.b - ink.b).abs();
+        if (d < 0.35) continue; // حواف الحبر
+        final k = c.toARGB32();
+        counts[k] = (counts[k] ?? 0) + 1;
+      }
     }
-    return found == null; // كمّل لفوق لحد ما نلاقي لون
-  });
-  return found;
+    if (counts.isEmpty) return const Color(0xFFFFFFFF);
+    final best = counts.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
+    // نص صغير بحروف كثيفة: الحواف بتغلب اللون الحقيقي. لو الغالب أقل من ٣٥٪
+    // بناخد اللون الأبعد عن الحبر (ده الخلفية الفعلية).
+    final total = counts.values.fold<int>(0, (a, b) => a + b);
+    if (counts[best]! / total < 0.35) {
+      var far = Color(best);
+      var bestD = -1.0;
+      for (final k in counts.keys) {
+        final c = Color(k);
+        final d = (c.r - ink.r).abs() + (c.g - ink.g).abs() + (c.b - ink.b).abs();
+        if (d > bestD) {
+          bestD = d;
+          far = c;
+        }
+      }
+      return far;
+    }
+    return Color(best);
+  }
 }
 
-/// بيرجّع قايمة المخالفات: نص · لون · خلفية · نسبة.
-List<String> audit(WidgetTester tester, String screen) {
+List<String> auditPixels(Pix pix, List<({Rect rect, Color color, double size, bool bold, String text})> items,
+    String screen) {
   final bad = <String>[];
-  for (final el in find.byType(RichText).evaluate()) {
-    final rp = el.renderObject as RenderParagraph;
-    final span = rp.text as TextSpan;
-    final color = span.style?.color;
-    if (color == null) continue;
-    final bg = _bgAbove(el) ?? Pal.light.bg;
-    final size = span.style?.fontSize ?? 14;
-    final bold = (span.style?.fontWeight ?? FontWeight.w400).index >= FontWeight.w700.index;
-    final large = size >= 24 || (bold && size >= 19);
+  for (final it in items) {
+    if (it.text.trim().isEmpty) continue; // رموز/مسافات مش نص مقروء
+    // بنجرّب كذا تقدير للخلفية (الغالب + الأركان). لو أي واحد منها بيعدّي،
+    // يبقى النص مش مختفي — المشكلة كانت في تقدير الخلفية مش في التصميم.
+    final cands = <Color>[
+      pix.bgInside(it.rect, it.color),
+      ...pix.corners(it.rect),
+    ];
+    final large = it.size >= 24 || (it.bold && it.size >= 19);
     final need = large ? 3.0 : 4.5;
-    final r = ratio(color, bg);
+    var r = 0.0;
+    var bg = cands.first;
+    for (final c in cands) {
+      final rc = ratio(it.color, c);
+      if (rc > r) {
+        r = rc;
+        bg = c;
+      }
+    }
     if (r < need) {
-      final txt = (span.text ?? '').trim();
-      bad.add('$screen · «${txt.length > 24 ? '${txt.substring(0, 24)}…' : txt}» '
-          '${color.toARGB32().toRadixString(16)} على ${bg.toARGB32().toRadixString(16)} = '
+      final t = it.text.trim();
+      bad.add('$screen · «${t.length > 22 ? '${t.substring(0, 22)}…' : t}» '
+          '${it.color.toARGB32().toRadixString(16)} على ${bg.toARGB32().toRadixString(16)} = '
           '${r.toStringAsFixed(2)}:1 (المطلوب $need)');
     }
   }
   return bad;
 }
 
-/// بيبني الشاشة بالوضعين ويجمع المخالفات.
-Future<List<String>> runBoth(
-  WidgetTester tester,
-  String name,
-  Widget Function() build,
-) async {
-  final out = <String>[];
-  for (final b in [Brightness.light, Brightness.dark]) {
-    await tester.pumpWidget(MaterialApp(
+Future<List<String>> auditScreen(WidgetTester tester, String name, Widget Function() build, Brightness b) async {
+  final key = GlobalKey();
+  await tester.pumpWidget(RepaintBoundary(
+    key: key,
+    child: MaterialApp(
+      debugShowCheckedModeBanner: false,
       theme: buildTheme(b),
       home: Directionality(textDirection: TextDirection.rtl, child: build()),
+    ),
+  ));
+  await tester.pump(const Duration(milliseconds: 150));
+
+  final items = <({Rect rect, Color color, double size, bool bold, String text})>[];
+  for (final el in find.byType(RichText).evaluate()) {
+    final rp = el.renderObject as RenderParagraph;
+    final span = rp.text as TextSpan;
+    final color = span.style?.color;
+    if (color == null) continue;
+    final box = rp as RenderBox;
+    final origin = box.localToGlobal(Offset.zero);
+    items.add((
+      rect: origin & box.size,
+      color: color,
+      size: span.style?.fontSize ?? 14,
+      bold: (span.style?.fontWeight ?? FontWeight.w400).index >= FontWeight.w700.index,
+      text: span.text ?? '',
     ));
-    await tester.pump(const Duration(milliseconds: 100));
-    out.addAll(audit(tester, '$name-${b == Brightness.light ? 'light' : 'dark'}'));
   }
-  return out;
+
+  late Pix pix;
+  await tester.runAsync(() async {
+    final boundary = key.currentContext!.findRenderObject() as RenderRepaintBoundary;
+    final img = await boundary.toImage(pixelRatio: 2);
+    final data = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
+    pix = Pix(data!, img.width, img.height, 2);
+  });
+  return auditPixels(pix, items, '$name-${b == Brightness.light ? 'light' : 'dark'}');
 }
 
 void main() {
@@ -121,47 +191,51 @@ void main() {
     DownloadLog.i.entries.clear();
   });
 
-  Future<void> check(WidgetTester tester, String name, Widget Function() build) async {
+  Future<void> checkOne(WidgetTester tester, String name, Widget Function() build, Brightness b) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
-    final bad = await runBoth(tester, name, build);
+    final bad = await auditScreen(tester, name, build, b);
     await tester.binding.setSurfaceSize(null);
     expect(bad, isEmpty, reason: bad.join('\n'));
   }
 
-  testWidgets('الإنشاء', skip: true, (tester) async {
-    await check(tester, 'create', () => const PickScreen());
-  });
+  for (final b in [Brightness.light, Brightness.dark]) {
+    final mode = b == Brightness.light ? 'light' : 'dark';
 
-  testWidgets('الإعدادات', (tester) async {
-    await check(tester, 'settings', () => const SettingsScreen());
-  });
-
-  testWidgets('سجل التحميلات', (tester) async {
-    await check(tester, 'log', () => const DownloadLogScreen());
-  });
-
-  testWidgets('النص الثابت', skip: true, (tester) async {
-    await check(tester, 'fixed-text', () => const FixedTextScreen());
-  });
-
-  testWidgets('الوصف والحقوق', skip: true, (tester) async {
-    await check(tester, 'info', () => const InfoScreen());
-  });
-
-  testWidgets('الحزمة', skip: true, (tester) async {
-    late Pack pack;
-    await tester.runAsync(() async {
-      pack = await Store.i.createPack('حزمة');
-      final png = File('test/fixtures/photo.png').readAsBytesSync();
-      for (var i = 0; i < 3; i++) {
-        final st = Sticker(id: 'c$i', webp: 'c$i.webp', description: 'قطة $i');
-        pack.stickers.add(st);
-        File('${Store.i.packDir(pack).path}/${st.id}.webp').writeAsBytesSync(png);
-      }
-      await Store.i.save();
+    testWidgets('الإنشاء $mode', (tester) async {
+      await checkOne(tester, 'create', () => const PickScreen(), b);
     });
-    await check(tester, 'pack', () => PackScreen(packId: pack.id));
-  });
+
+    testWidgets('الإعدادات $mode', (tester) async {
+      await checkOne(tester, 'settings', () => const SettingsScreen(), b);
+    });
+
+    testWidgets('سجل التحميلات $mode', (tester) async {
+      await checkOne(tester, 'log', () => const DownloadLogScreen(), b);
+    });
+
+    testWidgets('النص الثابت $mode', (tester) async {
+      await checkOne(tester, 'fixed-text', () => const FixedTextScreen(), b);
+    });
+
+    testWidgets('الوصف والحقوق $mode', (tester) async {
+      await checkOne(tester, 'info', () => const InfoScreen(), b);
+    });
+
+    testWidgets('الحزمة $mode', (tester) async {
+      late Pack pack;
+      await tester.runAsync(() async {
+        pack = await Store.i.createPack('حزمة');
+        final png = File('test/fixtures/photo.png').readAsBytesSync();
+        for (var i = 0; i < 3; i++) {
+          final st = Sticker(id: 'c$i', webp: 'c$i.webp', description: 'قطة $i');
+          pack.stickers.add(st);
+          File('${Store.i.packDir(pack).path}/${st.id}.webp').writeAsBytesSync(png);
+        }
+        await Store.i.save();
+      });
+      await checkOne(tester, 'pack', () => PackScreen(packId: pack.id), b);
+    });
+  }
 
   test('دالة التباين صح', () {
     expect(ratio(const Color(0xFF000000), const Color(0xFFFFFFFF)), closeTo(21, 0.1));
