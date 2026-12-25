@@ -20,12 +20,19 @@ class SaveSheet extends StatefulWidget {
     required this.durationMs,
     required this.onSaved,
     required this.onCancel,
+    this.sameSourcePack,
+    this.sameSourceStickerId,
   });
   final String webpPath;
   final String? opusPath;
   final int durationMs;
   final void Function(Pack pack) onSaved;
   final VoidCallback onCancel;
+
+  /// بند ٦: لو الحزمة دي فيها ستيكر محفوظ من نفس المقطع في الجلسة دي،
+  /// بنسأل: نسخة جديدة ولا نكتب على القديم؟ (افتراضي: نسخة جديدة).
+  final Pack? sameSourcePack;
+  final String? sameSourceStickerId;
 
   @override
   State<SaveSheet> createState() => _SaveSheetState();
@@ -35,6 +42,7 @@ class _SaveSheetState extends State<SaveSheet> {
   Pack? _target;
   final _name = TextEditingController(text: 'حزمة جديدة');
   bool _busy = false;
+  bool _overwrite = false;
   String _err = '';
   String _note = '';
 
@@ -62,6 +70,26 @@ class _SaveSheetState extends State<SaveSheet> {
     try {
       final pack = _target ??
           await Store.i.createPack(_name.text.trim().isEmpty ? 'حزمة' : _name.text.trim());
+      if (_overwrite && widget.sameSourceStickerId != null) {
+        Sticker? old;
+        for (final st in pack.stickers) {
+          if (st.id == widget.sameSourceStickerId) old = st;
+        }
+        if (old != null) {
+          final ok = await Store.i.replaceStickerFiles(pack, old,
+              webpPath: widget.webpPath,
+              opusPath: widget.opusPath,
+              durationMs: widget.durationMs);
+          if (!mounted) return;
+          setState(() => _busy = false);
+          if (ok) {
+            widget.onSaved(pack);
+          } else {
+            setState(() => _err = 'ملف الستيكر مش موجود.');
+          }
+          return;
+        }
+      }
       final dir = Store.i.packDir(pack);
       final sid = Store.i.newStickerId();
       final webp = File('${dir.path}/$sid.webp');
@@ -105,6 +133,37 @@ class _SaveSheetState extends State<SaveSheet> {
     }
   }
 
+  bool get _showOverwriteChoice =>
+      widget.sameSourceStickerId != null &&
+      widget.sameSourcePack != null &&
+      _target?.id == widget.sameSourcePack!.id;
+
+  Widget _pickChip({
+    required Key key,
+    required Pal pal,
+    required bool on,
+    required String label,
+    required VoidCallback onTap,
+  }) =>
+      SizedBox(
+        height: 36,
+        child: OutlinedButton(
+          key: key,
+          onPressed: onTap,
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            side: BorderSide(color: on ? pal.accent : pal.muted),
+            backgroundColor: on ? pal.pill : null,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+          ),
+          child: Text(label,
+              style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: on ? FontWeight.w800 : FontWeight.w500,
+                  color: on ? pal.accentOnPill : pal.muted)),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final packs = Store.i.packs;
@@ -127,6 +186,48 @@ class _SaveSheetState extends State<SaveSheet> {
           ]),
           Text('كل حزمة لازم 3 ستيكرات على الأقل عشان تتصدّر لواتساب.',
               style: TextStyle(fontSize: 13, height: 1.4, color: pal.muted)),
+          if (_showOverwriteChoice) ...[
+            const SizedBox(height: 12),
+            Container(
+              key: const Key('overwrite-choice'),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: pal.surface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: pal.lineStrong),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                      'الحزمة دي فيها ستيكر محفوظ من نفس المقطع. تكتب على القديم ولا تحفظ نسخة جديدة؟',
+                      style: TextStyle(fontSize: 13, height: 1.4, color: pal.text)),
+                  const SizedBox(height: 8),
+                  Row(children: [
+                    Expanded(
+                      child: _pickChip(
+                        key: const Key('pick-new-copy'),
+                        pal: pal,
+                        on: !_overwrite,
+                        label: 'نسخة جديدة',
+                        onTap: () => setState(() => _overwrite = false),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _pickChip(
+                        key: const Key('pick-overwrite'),
+                        pal: pal,
+                        on: _overwrite,
+                        label: 'أكتب على القديم',
+                        onTap: () => setState(() => _overwrite = true),
+                      ),
+                    ),
+                  ]),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
           ...packs.map((p) {
             final sel = _target?.id == p.id;

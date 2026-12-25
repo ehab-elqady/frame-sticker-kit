@@ -184,6 +184,32 @@ class Store {
     return copy;
   }
 
+  /// بند ٦: «أكتب على القديم» — بيستبدل ملفات ستيكر موجود بنفس الـid،
+  /// من غير ما يزوّد ستيكر جديد في الحزمة.
+  Future<bool> replaceStickerFiles(
+    Pack p,
+    Sticker s, {
+    required String webpPath,
+    String? opusPath,
+    required int durationMs,
+  }) async {
+    final w = File(webpPath);
+    if (!w.existsSync()) return false;
+    final dir = packDir(p);
+    w.copySync('${dir.path}/${s.id}.webp');
+    final oldSound = File('${dir.path}/${s.id}.opus');
+    if (opusPath != null && File(opusPath).existsSync()) {
+      File(opusPath).copySync(oldSound.path);
+      s.opus = '${s.id}.opus';
+    } else {
+      if (oldSound.existsSync()) oldSound.deleteSync();
+      s.opus = null;
+    }
+    s.durationMs = durationMs;
+    await bumpVersion(p);
+    return true;
+  }
+
   /// بيحط صوت جاهز (opus) على ستيكر موجود. بيرجع false لو الملف مش موجود.
   Future<bool> setStickerSound(Pack p, Sticker s, String opusPath) async {
     final src = File(opusPath);

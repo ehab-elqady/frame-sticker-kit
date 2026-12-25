@@ -10,6 +10,7 @@ import 'package:video_player/video_player.dart';
 
 import '../app_info.dart';
 import '../crop.dart';
+import '../models.dart';
 import '../segments.dart';
 import '../fixed_text.dart';
 import '../ffmpeg_tools.dart';
@@ -73,6 +74,9 @@ class EditorScreenState extends State<EditorScreen> {
   // بند ٥: مصدر الصوت — صوت الفيديو / ملف تاني / بدون.
   String _soundSrc = 'video';
   String? _soundFile;
+  // بند ٦: آخر حزمة/ستيكر اتحفظوا من نفس المقطع في الجلسة دي.
+  Pack? _lastPack;
+  String? _lastStickerId;
   Duration? _exFrom;
   Duration _pos = Duration.zero;
   bool _seeking = false;
@@ -704,8 +708,12 @@ class EditorScreenState extends State<EditorScreen> {
           webpPath: r.webp,
           opusPath: r.opus,
           durationMs: r.ms,
+          sameSourcePack: _lastPack,
+          sameSourceStickerId: _lastStickerId,
           onCancel: () => setState(() => _mode = 'result'),
           onSaved: (pack) => setState(() {
+            _lastPack = pack;
+            _lastStickerId = pack.stickers.isEmpty ? null : pack.stickers.last.id;
             _savedMsg = 'تمت الإضافة إلى «${pack.name}» · ${pack.count} ستيكر';
             _mode = 'saved';
           }),
@@ -718,7 +726,20 @@ class EditorScreenState extends State<EditorScreen> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.check_circle, color: T.red, size: 64),
+                // بند ٦: معاينة الستيكر بعد الحفظ، مش علامة صح بس.
+                if (_res != null)
+                  ClipRRect(
+                    key: const Key('saved-preview'),
+                    borderRadius: BorderRadius.circular(16),
+                    child: Image.file(
+                      File(_res!.frame ?? _res!.webp),
+                      width: 132,
+                      height: 132,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) =>
+                          const Icon(Icons.check_circle, color: T.red, size: 64),
+                    ),
+                  ),
                 const SizedBox(height: 14),
                 Text(_savedMsg,
                     textAlign: TextAlign.center,
