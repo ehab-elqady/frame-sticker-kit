@@ -169,6 +169,9 @@ class Pal {
 
   final Color bg, surface, surface2, text, muted, line, pill, onPill, accent;
 
+  /// لون أي أيقونة/نص أصفر فوق زر pill — الأصفر على أبيض غير مقروء (1.29:1).
+  Color get accentOnPill => dark ? const Color(0xFF111214) : accent;
+
   /// حد وظيفي (حقل إدخال، زر، حدود بتحدد عنصر) — لازم ≥3:1 مع الخلفية.
   /// [line] باقي للحدود الزخرفية والفواصل.
   final Color lineStrong;
@@ -185,7 +188,7 @@ class Pal {
     surface: Color(0xFFF3F4F6),
     surface2: Color(0xFFE9EBEF),
     text: Color(0xFF111214),
-    muted: Color(0xFF6B7280),
+    muted: Color(0xFF5E6673),
     line: Color(0xFFE5E7EB),
     lineStrong: Color(0xFF7C8288),
     error: Color(0xFFB3261E),

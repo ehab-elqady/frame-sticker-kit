@@ -742,6 +742,14 @@ class EditorScreenState extends State<EditorScreen> {
 
   /// سحب = تحريك القص · قرصة = تكبير/تصغير — والمعاينة بتتحدّث لحظيًا.
   double _gScale = 1;
+  /// تحويل حركة الإصبع لإزاحة مركز القص — طبيعي: تسحب لتحت ⇒ المحتوى ينزل،
+  /// يعني المربع يطلع (إشارة سالبة).
+  static Offset cropDragDelta(Offset finger, double displayW, double displayH) {
+    final dx = displayW > 1 ? 2 * finger.dx / displayW : 0.0;
+    final dy = displayH > 1 ? 2 * finger.dy / displayH : 0.0;
+    return Offset(dx, -dy);
+  }
+
   void _onStageGesture(ScaleUpdateDetails d, double boxW, double boxH) {
     final g = _geom(boxW, boxH);
     setState(() {
@@ -750,8 +758,9 @@ class EditorScreenState extends State<EditorScreen> {
         _cropSize = (_cropSize * step).clamp(_free ? 0.2 : 0.35, _free ? 2.0 : 1.0);
         _gScale = d.scale;
       }
-      if (g.dw > 1) _cx = (_cx + 2 * d.focalPointDelta.dx / g.dw).clamp(-1.5, 1.5);
-      if (g.dh > 1) _cy = (_cy + 2 * d.focalPointDelta.dy / g.dh).clamp(-1.5, 1.5);
+      final delta = cropDragDelta(d.focalPointDelta, g.dw, g.dh);
+      _cx = (_cx + delta.dx).clamp(-1.5, 1.5);
+      _cy = (_cy + delta.dy).clamp(-1.5, 1.5);
     });
   }
 
