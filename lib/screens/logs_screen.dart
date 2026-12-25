@@ -31,7 +31,9 @@ class LogsScreen extends StatelessWidget {
         ],
       ),
       body: items.isEmpty
-          ? const Center(child: Text('مفيش أخطاء مسجّلة', style: T.onDark))
+          ? Center(
+              child: Text('مفيش أخطاء مسجّلة',
+                  style: TextStyle(color: Pal.of(context).text, fontSize: 15)))
           : ListView.separated(
               padding: const EdgeInsets.all(16),
               itemCount: items.length,
@@ -39,14 +41,16 @@ class LogsScreen extends StatelessWidget {
               itemBuilder: (_, i) => Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: T.ink2,
+                  color: Pal.of(context).surface,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: T.red.withValues(alpha: 0.4)),
+                  border: Border.all(
+                      color: Pal.of(context).error.withValues(alpha: 0.4)),
                 ),
                 child: SelectableText(
                   items[i],
                   textDirection: TextDirection.ltr,
-                  style: const TextStyle(fontSize: 13, height: 1.35, color: T.beige),
+                  style: TextStyle(
+                      fontSize: 13, height: 1.35, color: Pal.of(context).text),
                 ),
               ),
             ),

@@ -195,6 +195,16 @@ class Pal {
 
   /// نص زر معطّل: مقروء لكن باهت.
   final Color disabledText;
+
+  /// لون الرسم/الأيقونة التعبيرية (مش نص): أصفر في الغامق، أسود في الفاتح.
+  /// الأصفر على أبيض = 1.29:1 فمينفعش يبقى علامة وظيفية في الوضع الفاتح.
+  Color get mark => dark ? accent : pill;
+
+  /// نص/أيقونة فوق [mark].
+  Color get onMark => dark ? pill : onPill;
+
+  /// خلفية خفيفة حوالين [mark].
+  Color get markBg => dark ? accent.withValues(alpha: 0.16) : pill.withValues(alpha: 0.08);
   final bool dark;
 
   static const light = Pal(

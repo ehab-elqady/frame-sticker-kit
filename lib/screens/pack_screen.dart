@@ -60,9 +60,13 @@ class _PackScreenState extends State<PackScreen> {
     final v = await showDialog<String>(
       context: context,
       builder: (_) => AlertDialog(
-        backgroundColor: T.beige,
-        title: const Text('اسم الحزمة', style: T.h1),
-        content: TextField(controller: c, style: T.body),
+        backgroundColor: Pal.of(context).surface,
+        title: Text('اسم الحزمة',
+            style: TextStyle(
+                fontSize: 22, fontWeight: FontWeight.w800, color: Pal.of(context).text)),
+        content: TextField(
+            controller: c,
+            style: TextStyle(color: Pal.of(context).text, fontSize: 15)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
           TextButton(onPressed: () => Navigator.pop(context, c.text.trim()), child: const Text('حفظ')),
@@ -80,13 +84,16 @@ class _PackScreenState extends State<PackScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        backgroundColor: T.beige,
-        title: const Text('حذف الستيكر؟', style: T.h1),
+        backgroundColor: Pal.of(context).surface,
+        title: Text('حذف الستيكر؟',
+            style: TextStyle(
+                fontSize: 22, fontWeight: FontWeight.w800, color: Pal.of(context).text)),
         content: Text(
           p.count - 1 < Wa.minStickers
               ? 'بعد الحذف هيفضل ${p.count - 1} ستيكر، والحزمة مش هتقدر تتصدّر لواتساب لحد ما تكمّل 3.'
               : 'الستيكر هيتشال من الحزمة، ونسخة واتساب القديمة هتفضل زي ما هي لحد ما تعمل تحديث.',
-          style: T.body,
+          style: TextStyle(
+              color: Pal.of(context).text, fontSize: 15, height: 1.45),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
@@ -106,10 +113,14 @@ class _PackScreenState extends State<PackScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        backgroundColor: T.beige,
-        title: const Text('حذف الحزمة؟', style: T.h1),
-        content: const Text(
-            'الحزمة هتتشال من التطبيق. لو كانت متضافة على واتساب، النسخة اللي هناك هتفضل موجودة.', style: T.body),
+        backgroundColor: Pal.of(context).surface,
+        title: Text('حذف الحزمة؟',
+            style: TextStyle(
+                fontSize: 22, fontWeight: FontWeight.w800, color: Pal.of(context).text)),
+        content: Text(
+            'الحزمة هتتشال من التطبيق. لو كانت متضافة على واتساب، النسخة اللي هناك هتفضل موجودة.',
+            style: TextStyle(
+                color: Pal.of(context).text, fontSize: 15, height: 1.45)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
           TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('احذف')),
@@ -362,7 +373,8 @@ class _PackScreenState extends State<PackScreen> {
                       // من الثيم: في الفاتح فاتح وفي الغامق غامق.
                       color: Pal.of(context).surface2,
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: sel ? T.red : Colors.transparent, width: 3),
+                      border: Border.all(
+                          color: sel ? Pal.of(context).mark : Colors.transparent, width: 3),
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: Stack(
@@ -406,11 +418,19 @@ class _PackScreenState extends State<PackScreen> {
                           ),
                         ),
                         if (sel)
-                          const Align(
+                          Align(
                             alignment: Alignment.topLeft,
                             child: Padding(
-                              padding: EdgeInsets.all(6),
-                              child: Icon(Icons.check_circle, color: T.red, size: 22),
+                              padding: const EdgeInsets.all(6),
+                              // دايرة مليانة: علامة التحديد لازم تبان فوق أي صورة،
+                              // مش لون أيقونة سايح فوق الصورة.
+                              child: Container(
+                                padding: const EdgeInsets.all(2),
+                                decoration: BoxDecoration(
+                                    color: Pal.of(context).mark, shape: BoxShape.circle),
+                                child: Icon(Icons.check,
+                                    color: Pal.of(context).onMark, size: 16),
+                              ),
                             ),
                           )
                         else
@@ -592,20 +612,23 @@ class _PackScreenState extends State<PackScreen> {
         width: double.infinity,
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Pal.of(ctx).surface2,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: T.beigeDeep),
+          border: Border.all(color: Pal.of(ctx).line),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(title,
-                style: const TextStyle(
-                    fontSize: 12, fontWeight: FontWeight.w800, color: T.muted)),
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: Pal.of(ctx).muted)),
             const SizedBox(height: 2),
             Text(value,
                 key: Key('sticker-info-${title == 'الوصف' ? 'description' : 'rights'}'),
-                style: const TextStyle(fontSize: 13, height: 1.4, color: T.ink)),
+                style: TextStyle(
+                    fontSize: 13, height: 1.4, color: Pal.of(ctx).text)),
           ],
         ),
       );
@@ -615,18 +638,21 @@ class _PackScreenState extends State<PackScreen> {
     final picked = List<String>.from(sticker.emojis);
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: T.beige,
+      backgroundColor: Pal.of(context).surface,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheet) => Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text('إيموجي الستيكر (لحد ٣)',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: T.ink)),
+            Text('إيموجي الستيكر (لحد ٣)',
+                style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: Pal.of(ctx).text)),
             const SizedBox(height: 4),
             Text('واتساب بيستخدمها عشان يلاقي الستيكر في البحث.',
-                style: TextStyle(fontSize: 13, color: T.muted)),
+                style: TextStyle(fontSize: 13, color: Pal.of(ctx).muted)),
             if (sticker.description.trim().isNotEmpty) ...[
               const SizedBox(height: 10),
               _infoBlock(ctx, 'الوصف', sticker.description),
@@ -649,9 +675,11 @@ class _PackScreenState extends State<PackScreen> {
                   child: Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: picked.contains(e) ? T.red : Colors.white,
+                      color: picked.contains(e)
+                          ? Pal.of(ctx).mark
+                          : Pal.of(ctx).surface2,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: T.beigeDeep),
+                      border: Border.all(color: Pal.of(ctx).line),
                     ),
                     child: Text(e, style: const TextStyle(fontSize: 20)),
                   ),

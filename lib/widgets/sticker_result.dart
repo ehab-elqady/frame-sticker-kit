@@ -61,6 +61,7 @@ class _StickerResultViewState extends State<StickerResultView> {
 
   @override
   Widget build(BuildContext context) {
+    final p = Pal.of(context);
     final side = (MediaQuery.of(context).size.width - 120).clamp(140.0, 260.0);
     return SafeArea(
       key: const Key('result-view'),
@@ -71,8 +72,8 @@ class _StickerResultViewState extends State<StickerResultView> {
               child: Column(
                 children: [
                   const SizedBox(height: 10),
-                  const Text('الستيكر جاهز',
-                      style: TextStyle(color: T.beige, fontSize: 20, fontWeight: FontWeight.w800)),
+                  Text('الستيكر جاهز',
+                      style: TextStyle(color: p.text, fontSize: 20, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 12),
                   GestureDetector(
                     key: const Key('result-preview-tap'),
@@ -87,16 +88,17 @@ class _StickerResultViewState extends State<StickerResultView> {
                         width: side,
                         height: side,
                         decoration: BoxDecoration(
-                          color: T.ink2,
+                          color: p.surface2,
                           borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: T.red, width: 2),
+                          border: Border.all(color: p.lineStrong, width: 2),
                         ),
                         clipBehavior: Clip.antiAlias,
                         child: Image.file(
                           File(widget.framePath ?? widget.webpPath),
                           fit: BoxFit.contain,
-                          errorBuilder: (_, __, ___) => const Center(
-                            child: Text('الصورة مش ظاهرة', style: T.onDarkSmall),
+                          errorBuilder: (_, __, ___) => Center(
+                            child: Text('الصورة مش ظاهرة',
+                                style: TextStyle(color: p.muted, fontSize: 13)),
                           ),
                         ),
                       ),
@@ -110,7 +112,7 @@ class _StickerResultViewState extends State<StickerResultView> {
                   ),
                   const SizedBox(height: 10),
                   Text('${(widget.durationMs / 1000).toStringAsFixed(1)} ثانية · 512 في 512',
-                      style: T.onDarkSmall),
+                      style: TextStyle(color: p.muted, fontSize: 13)),
                   if (widget.note.isNotEmpty) ...[
                     const SizedBox(height: 10),
                     Container(

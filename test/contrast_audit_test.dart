@@ -17,10 +17,15 @@ import 'package:laqta/screens/download_log_screen.dart';
 import 'package:laqta/screens/fixed_text_screen.dart';
 import 'package:laqta/screens/info_screen.dart';
 import 'package:laqta/screens/pack_screen.dart';
+import 'package:laqta/screens/editor_screen.dart';
 import 'package:laqta/screens/pick_screen.dart';
+import 'package:laqta/screens/save_sheet.dart';
+import 'package:laqta/screens/sticker_text_screen.dart';
 import 'package:laqta/screens/settings_screen.dart';
 import 'package:laqta/store.dart';
 import 'package:laqta/theme.dart';
+import 'package:laqta/widgets/sticker_preview.dart';
+import 'package:laqta/widgets/sticker_result.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// تدقيق تباين **بال بكسل المرسوم**: بنصوّر الشاشة فعليًا، وبناخد لكل نص
@@ -133,7 +138,10 @@ List<String> auditPixels(Pix pix, List<({Rect rect, Color color, double size, bo
   return bad;
 }
 
-Future<List<String>> auditScreen(WidgetTester tester, String name, Widget Function() build, Brightness b) async {
+/// بترجع (المخالفات، عدد النصوص اللي اتقاست). العدد مهم: شاشة ما رسمتش
+/// نصوص بتبقى «ناجحة» وهي فاضية — ودي نتيجة كدابة.
+Future<({List<String> bad, int texts})> auditScreen(
+    WidgetTester tester, String name, Widget Function() build, Brightness b) async {
   final key = GlobalKey();
   await tester.pumpWidget(RepaintBoundary(
     key: key,
@@ -169,7 +177,8 @@ Future<List<String>> auditScreen(WidgetTester tester, String name, Widget Functi
     final data = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
     pix = Pix(data!, img.width, img.height, 2);
   });
-  return auditPixels(pix, items, '$name-${b == Brightness.light ? 'light' : 'dark'}');
+  final bad = auditPixels(pix, items, '$name-${b == Brightness.light ? 'light' : 'dark'}');
+  return (bad: bad, texts: items.length);
 }
 
 void main() {
@@ -191,11 +200,14 @@ void main() {
     DownloadLog.i.entries.clear();
   });
 
-  Future<void> checkOne(WidgetTester tester, String name, Widget Function() build, Brightness b) async {
+  Future<void> checkOne(WidgetTester tester, String name, Widget Function() build, Brightness b,
+      {int minTexts = 6}) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
-    final bad = await auditScreen(tester, name, build, b);
+    final r = await auditScreen(tester, name, build, b);
     await tester.binding.setSurfaceSize(null);
-    expect(bad, isEmpty, reason: bad.join('\n'));
+    expect(r.texts, greaterThanOrEqualTo(minTexts),
+        reason: '$name-$b: الشاشة رسمت ${r.texts} نص بس — التدقيق مش شايف الشاشة');
+    expect(r.bad, isEmpty, reason: r.bad.join('\n'));
   }
 
   for (final b in [Brightness.light, Brightness.dark]) {
@@ -234,6 +246,89 @@ void main() {
         await Store.i.save();
       });
       await checkOne(tester, 'pack', () => PackScreen(packId: pack.id), b);
+    });
+  }
+
+  // ——— الشاشات الباقية: المحرر، شاشة النص، الورقة، النتيجة، المعاينة ———
+
+  for (final b in [Brightness.light, Brightness.dark]) {
+    final mode = b == Brightness.light ? 'light' : 'dark';
+
+    testWidgets('المحرر (صورة) $mode', (tester) async {
+      late String img;
+      await tester.runAsync(() async {
+        img = '${tmp.path}/photo.png';
+        File('test/fixtures/photo.png').copySync(img);
+      });
+      await checkOne(tester, 'editor', () => EditorScreen(imagePath: img), b);
+    });
+
+    testWidgets('شاشة نص الستيكر $mode', (tester) async {
+      late String pid;
+      await tester.runAsync(() async {
+        final pack = await Store.i.createPack('حزمة');
+        final st = Sticker(id: 't1', webp: 't1.webp', description: 'قطة');
+        pack.stickers.add(st);
+        File('${Store.i.packDir(pack).path}/t1.webp')
+            .writeAsBytesSync(File('test/fixtures/photo.png').readAsBytesSync());
+        await Store.i.save();
+        pid = pack.id;
+      });
+      await checkOne(
+          tester, 'sticker-text', () => StickerTextScreen(packId: pid, stickerId: 't1'), b);
+    });
+
+    testWidgets('ورقة الحفظ $mode', (tester) async {
+      late String webp;
+      await tester.runAsync(() async {
+        webp = '${tmp.path}/sticker.webp';
+        File('test/fixtures/photo.png').copySync(webp);
+      });
+      await checkOne(
+          tester,
+          'save-sheet',
+          () => Scaffold(
+              body: SaveSheet(
+                  webpPath: webp,
+                  opusPath: null,
+                  durationMs: 1200,
+                  onSaved: (_) {},
+                  onCancel: () {})),
+          b,
+          minTexts: 4);
+    });
+
+    testWidgets('شاشة النتيجة $mode', (tester) async {
+      late String webp;
+      await tester.runAsync(() async {
+        webp = '${tmp.path}/sticker2.webp';
+        File('test/fixtures/photo.png').copySync(webp);
+      });
+      await checkOne(
+          tester,
+          'result',
+          () => Scaffold(
+              body: StickerResultView(
+                  webpPath: webp,
+                  framePath: webp,
+                  opusPath: null,
+                  durationMs: 1200,
+                  note: 'ملاحظة تجريبية',
+                  onAddToWhatsApp: () {},
+                  onNewPack: () {},
+                  onBackToEdit: () {})),
+          b);
+    });
+
+    testWidgets('معاينة الستيكر $mode', (tester) async {
+      late String webp;
+      await tester.runAsync(() async {
+        webp = '${tmp.path}/sticker3.webp';
+        File('test/fixtures/photo.png').copySync(webp);
+      });
+      await checkOne(
+          tester, 'preview', () => Center(child: StickerPreview(webpPath: webp)), b,
+          minTexts: 2);
     });
   }
 

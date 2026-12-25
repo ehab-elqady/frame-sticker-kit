@@ -720,6 +720,7 @@ class EditorScreenState extends State<EditorScreen> {
           }),
         );
       case 'saved':
+        final p = Pal.of(context);
         return SafeArea(
           key: const Key('saved-view'),
           child: Padding(
@@ -738,13 +739,13 @@ class EditorScreenState extends State<EditorScreen> {
                       height: 132,
                       fit: BoxFit.contain,
                       errorBuilder: (_, __, ___) =>
-                          const Icon(Icons.check_circle, color: T.red, size: 64),
+                          Icon(Icons.check_circle, color: p.ok, size: 64),
                     ),
                   ),
                 const SizedBox(height: 14),
                 Text(_savedMsg,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: T.beige, fontSize: 17, fontWeight: FontWeight.w800)),
+                    style: TextStyle(color: p.text, fontSize: 17, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 22),
                 PillPrimary(tr('done'), icon: Icons.home, onTap: () {
                   // بنقفل المحرر بس. اللي فتحه هو اللي يقفل نفسه — عشان مفيش pop مزدوج
@@ -764,7 +765,7 @@ class EditorScreenState extends State<EditorScreen> {
           return Center(child: RedButton('حفظ الستيكر', onTap: _testTapSave));
         }
         if (!_ready || (_c == null && !_isImage && widget.testVideoStill == null)) {
-          return const Center(child: CircularProgressIndicator(color: T.red));
+          return Center(child: CircularProgressIndicator(color: Pal.of(context).mark));
         }
         return Column(children: [
           // بند تصميم (٢٥/١٢): في وضع الصورة المسرح مربع، فمفيش مساحة سودة
@@ -807,13 +808,13 @@ class EditorScreenState extends State<EditorScreen> {
         key: const Key('duration-chip'),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: const Color(0xFF111214),
+          color: Pal.of(context).pill,
           borderRadius: BorderRadius.circular(20),
         ),
         child: Text('${_t(_duration.inMilliseconds / 1000)} ${tr('seconds')}',
             textDirection: TextDirection.ltr,
-            style: const TextStyle(
-                color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
+            style: TextStyle(
+                color: Pal.of(context).onPill, fontSize: 13, fontWeight: FontWeight.w800)),
       );
 
   /// المسرح = **المعاينة الحقيقية**: المنطقة المقتصوصة نفسها مكبّرة لمقاس الشاشة.
@@ -1192,7 +1193,7 @@ class _AspectChip extends StatelessWidget {
             style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w800,
-                color: active ? const Color(0xFF111214) : p.text)),
+                color: active ? p.onMark : p.text)),
       ),
     );
   }
