@@ -54,12 +54,24 @@ Future<void> _shot(WidgetTester tester, GlobalKey key, String name) async {
     final b = key.currentContext!.findRenderObject() as RenderRepaintBoundary;
     final img = await b.toImage(pixelRatio: 2);
     final data = await img.toByteData(format: ui.ImageByteFormat.png);
-    Directory('/downloads/shots').createSync(recursive: true);
-    File('/downloads/shots/$name.png').writeAsBytesSync(data!.buffer.asUint8List());
+    // مسار محمول: مجلد مؤقت افتراضيًا (شغال على أي رانر)، وبيتغيّر
+    // بمتغير البيئة LAQTA_SHOTS_DIR لو عايز تحتفظ بالصور.
+    final dir = Directory(Platform.environment['LAQTA_SHOTS_DIR'] ??
+        '${Directory.systemTemp.path}/laqta-shots');
+    if (!dir.existsSync()) dir.createSync(recursive: true);
+    File('${dir.path}/$name.png').writeAsBytesSync(data!.buffer.asUint8List());
   });
 }
 
 void main() {
+  // بنمسح مجلد الصور قبل التشغيل عشان ميتضخّمش مع كل ران.
+  setUpAll(() {
+    final dir = Directory(Platform.environment['LAQTA_SHOTS_DIR'] ??
+        '${Directory.systemTemp.path}/laqta-shots');
+    if (dir.existsSync()) dir.deleteSync(recursive: true);
+    dir.createSync(recursive: true);
+  });
+
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     await AppSettings.i.load();
