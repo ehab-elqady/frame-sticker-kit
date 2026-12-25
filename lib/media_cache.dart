@@ -24,13 +24,15 @@ class MediaCache {
 
   /// مفتاح الملف من الرابط: FNV-1a مكتوب هنا بنفسه عشان يبقى ثابت
   /// بين التشغيلات (hashCode في Dart مش مضمون يفضل زي ما هو).
+  /// 32-bit FNV-1a — يشتغل على الـVM وعلى الويب (أرقام JS مابتعديش 53 بت،
+  /// فالماسك 64 بت كان بيفشل بناء الويب بالكامل).
   static String keyFor(String link) {
-    var h = 0xcbf29ce484222325;
+    var h = 0x811c9dc5;
     for (final b in link.trim().codeUnits) {
       h ^= b;
-      h = (h * 0x100000001b3) & 0xFFFFFFFFFFFFFFFF;
+      h = (h * 0x01000193) & 0xFFFFFFFF;
     }
-    return h.toRadixString(16).padLeft(16, '0');
+    return h.toRadixString(16).padLeft(8, '0');
   }
 
   static String fileNameFor(String link, {String ext = '.mp4'}) =>

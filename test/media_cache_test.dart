@@ -11,7 +11,7 @@ void main() {
     final c = MediaCache.keyFor('https://x.com/v/2');
     expect(a, b, reason: 'المسافات الزايدة مش بتغيّر المفتاح');
     expect(a, isNot(c));
-    expect(a.length, 16);
+    expect(a.length, 8);
     expect(MediaCache.fileNameFor('https://x.com/v/1'), '$a.mp4');
   });
 
