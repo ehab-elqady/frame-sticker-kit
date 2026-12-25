@@ -9,6 +9,7 @@ import 'package:video_player/video_player.dart';
 
 import '../app_info.dart';
 import '../crop.dart';
+import '../segments.dart';
 import '../fixed_text.dart';
 import '../ffmpeg_tools.dart';
 import '../i18n.dart';
@@ -66,6 +67,9 @@ class EditorScreenState extends State<EditorScreen> {
   List<File> _thumbs = const [];
   Duration _start = Duration.zero;
   Duration _end = Duration.zero;
+  // بند ٤: فترات مستبعدة (نطاقات، مش إطار بإطار).
+  final List<Range> _excluded = [];
+  Duration? _exFrom;
   Duration _pos = Duration.zero;
   bool _seeking = false;
 
@@ -247,6 +251,69 @@ class EditorScreenState extends State<EditorScreen> {
   // المعاينة حيّة على الشاشة (نفس الـCropRect بيتقص عليها) — مفيش إطار ffmpeg دوري.
   void _schedulePreview() {}
 
+  /// بند ٤: تحديد نطاق للاستبعاد من مكان المؤشر. ضغطة أولى = البداية،
+  /// التانية = النهاية. الفترة بتتحسب من الدالة النقيّة اللي التصدير بيستخدمها.
+  void _markExclude() {
+    setState(() {
+      if (_exFrom == null) {
+        _exFrom = _pos;
+        return;
+      }
+      final a = _exFrom!;
+      final b = _pos;
+      _exFrom = null;
+      final from = a < b ? a : b;
+      final to = a < b ? b : a;
+      if (to - from < const Duration(milliseconds: 120)) return;
+      _excluded.add((fromMs: from.inMilliseconds, toMs: to.inMilliseconds));
+      _excluded.sort((x, y) => x.fromMs.compareTo(y.fromMs));
+    });
+  }
+
+  Widget _excludeRow() {
+    final p = Pal.of(context);
+    final kept = keptDurationMs(keepSegments(
+        startMs: _start.inMilliseconds,
+        endMs: _end.inMilliseconds,
+        excluded: _excluded));
+    return Row(children: [
+      SizedBox(
+        height: 34,
+        child: OutlinedButton.icon(
+          onPressed: _markExclude,
+          icon: Icon(_exFrom == null ? Icons.content_cut : Icons.check,
+              size: 16, color: _exFrom == null ? p.muted : p.accentOnPill),
+          label: Text(_exFrom == null ? tr('exclude') : tr('exclude_end'),
+              style: TextStyle(
+                  fontSize: 12,
+                  color: _exFrom == null ? p.muted : p.accentOnPill,
+                  fontWeight: FontWeight.w700)),
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            side: BorderSide(color: _exFrom == null ? p.muted : p.accent),
+            backgroundColor: _exFrom == null ? null : p.pill,
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(999)),
+          ),
+        ),
+      ),
+      const SizedBox(width: 8),
+      if (_excluded.isNotEmpty)
+        Text('${tr('excluded_n')} ${_excluded.length} · ${_t(kept / 1000)} ${tr('seconds')}',
+            style: TextStyle(fontSize: 12, color: p.muted)),
+      const Spacer(),
+      if (_excluded.isNotEmpty)
+        TextButton(
+          onPressed: () => setState(() {
+            _excluded.clear();
+            _exFrom = null;
+          }),
+          child: Text(tr('clear_exclude'),
+              style: TextStyle(fontSize: 12, color: p.muted)),
+        ),
+    ]);
+  }
+
   void _setRange(Duration s, Duration e) {
     setState(() {
       _start = s;
@@ -347,6 +414,7 @@ class EditorScreenState extends State<EditorScreen> {
       srcWidth: _videoW,
       srcHeight: _videoH,
       outPath: webp,
+      exclude: _excluded,
       overlayPath: await TextOverlay.pngFile(_texts, '${tmp.path}/txt_$stamp.png',
           extra: _logoLayer),
       onLog: (m) {
@@ -886,6 +954,8 @@ class EditorScreenState extends State<EditorScreen> {
                         color: p.error,
                         fontWeight: FontWeight.w700)),
             ]),
+            const SizedBox(height: 8),
+            _excludeRow(),
             const SizedBox(height: 10),
           ],
           Row(children: [

@@ -8,6 +8,7 @@ import 'package:ffmpeg_kit_flutter_new_full/ffprobe_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_full/return_code.dart';
 
 import 'crop.dart';
+import 'segments.dart';
 import 'text_overlay.dart';
 
 /// كل أرقام واتساب هنا مأخوذة من مستنداتهم الرسمية.
@@ -77,6 +78,7 @@ class FfmpegTools {
     required String outPath,
     String? overlayPath,
     bool whiteStroke = false,
+    List<Range> exclude = const [],
     void Function(String msg)? onLog,
   }) async {
     if (disabled) return null;
@@ -84,6 +86,13 @@ class FfmpegTools {
     onLog?.call('قص ${b.w}x${b.h} من (${b.x},${b.y})');
     final secs = (durationMs / 1000).toStringAsFixed(3);
     final start = (startMs / 1000).toStringAsFixed(3);
+    // بند ٤: فترات مستبعدة. لو فيه استبعاد، منقدرش نستخدم -ss/-t (بيقص
+    // مقطع واحد) فبنسيب المصدر كامل ونختار الفترات بفلتر select.
+    final segs = keepSegments(
+        startMs: startMs, endMs: startMs + durationMs, excluded: exclude);
+    final selFilter = keepSegmentsFilter(segs);
+    final span = '-ss $start -t $secs -i "$input" ';
+    final src = selFilter.isEmpty ? span : '-i "$input" ';
 
     for (final attempt in const [
       [60, 15],
@@ -93,9 +102,9 @@ class FfmpegTools {
     ]) {
       final q = attempt[0], fps = attempt[1];
       onLog?.call('بنجرّب جودة $q و$fps إطار/ث');
-      final cmd = '-y -ss $start -t $secs -i "$input" '
+      final cmd = '-y $src'
           '${overlayPath == null ? '' : '-loop 1 -i "$overlayPath" '}'
-          '-filter_complex "${_vf(b, overlayPath, fps: fps, whiteStroke: whiteStroke)}" -map "[v]" '
+          '-filter_complex "$selFilter${_vf(b, overlayPath, fps: fps, whiteStroke: whiteStroke)}" -map "[v]" '
           '-c:v libwebp_anim -lossless 0 -q:v $q -compression_level 4 -loop 0 -an "$outPath"';
       final s = await FFmpegKit.execute(cmd);
       final rc = await s.getReturnCode();
