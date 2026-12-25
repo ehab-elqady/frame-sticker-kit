@@ -12,6 +12,7 @@ import '../models.dart';
 import '../pack_share.dart';
 import '../store.dart';
 import '../sticker_filter.dart';
+import '../widgets/sticker_preview.dart';
 import '../theme.dart';
 import '../wa.dart';
 import 'sticker_text_screen.dart';
@@ -346,9 +347,15 @@ class _PackScreenState extends State<PackScreen> {
                 final f = Store.i.stickerFile(p, s);
                 final sel = _selected.contains(s.id);
                 return GestureDetector(
+                  key: Key('sticker-card-${s.id}'),
                   onTap: selecting
                       ? () => setState(() => sel ? _selected.remove(s.id) : _selected.add(s.id))
-                      : () => _pickEmojis(p, s),
+                      : () => showStickerPreview(
+                            context,
+                            webpPath: f.path,
+                            opusPath: Store.i.soundFile(p, s)?.path,
+                            title: p.name,
+                          ),
                   onLongPress: () => _deleteSticker(s),
                   child: Container(
                     decoration: BoxDecoration(
@@ -365,6 +372,23 @@ class _PackScreenState extends State<PackScreen> {
                           Image.file(f, fit: BoxFit.cover)
                         else
                           Icon(Icons.broken_image, color: Pal.of(context).muted),
+                        if (s.opus != null)
+                          const Positioned(left: 6, bottom: 6, child: SoundBadge(size: 14)),
+                        // الإيموجي بقى ليه زرار لوحده، لأن الضغطة على الكارت
+                        // بقت بتفتح المعاينة.
+                        if (!selecting)
+                          Positioned(
+                            left: 2,
+                            top: 2,
+                            child: IconButton(
+                              key: Key('emoji-btn-${s.id}'),
+                              onPressed: () => _pickEmojis(p, s),
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(Icons.emoji_emotions, size: 18),
+                              color: Pal.of(context).muted,
+                              tooltip: 'الإيموجي',
+                            ),
+                          ),
                         Align(
                           alignment: Alignment.topRight,
                           child: IconButton(

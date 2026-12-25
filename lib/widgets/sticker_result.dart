@@ -4,6 +4,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
+import 'sticker_preview.dart';
 
 /// نتيجة الحفظ — بتتعرض جوه نفس الـScaffold بتاع المحرر، مفيش تنقّل لشاشة تانية.
 class StickerResultView extends StatefulWidget {
@@ -73,22 +74,39 @@ class _StickerResultViewState extends State<StickerResultView> {
                   const Text('الستيكر جاهز',
                       style: TextStyle(color: T.beige, fontSize: 20, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 12),
-                  Container(
-                    width: side,
-                    height: side,
-                    decoration: BoxDecoration(
-                      color: T.ink2,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: T.red, width: 2),
+                  GestureDetector(
+                    key: const Key('result-preview-tap'),
+                    onTap: () => showStickerPreview(
+                      context,
+                      webpPath: widget.webpPath,
+                      opusPath: widget.opusPath,
+                      title: 'معاينة الستيكر',
                     ),
-                    clipBehavior: Clip.antiAlias,
-                    child: Image.file(
-                      File(widget.framePath ?? widget.webpPath),
-                      fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => const Center(
-                        child: Text('الصورة مش ظاهرة', style: T.onDarkSmall),
+                    child: Stack(children: [
+                      Container(
+                        width: side,
+                        height: side,
+                        decoration: BoxDecoration(
+                          color: T.ink2,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: T.red, width: 2),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Image.file(
+                          File(widget.framePath ?? widget.webpPath),
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, __, ___) => const Center(
+                            child: Text('الصورة مش ظاهرة', style: T.onDarkSmall),
+                          ),
+                        ),
                       ),
-                    ),
+                      if (widget.opusPath != null)
+                        const Positioned(
+                          left: 8,
+                          bottom: 8,
+                          child: SoundBadge(size: 18, key: Key('result-sound-badge')),
+                        ),
+                    ]),
                   ),
                   const SizedBox(height: 10),
                   Text('${(widget.durationMs / 1000).toStringAsFixed(1)} ثانية · 512 في 512',

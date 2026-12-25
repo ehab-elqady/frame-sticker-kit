@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../download_log.dart';
 import 'editor_screen.dart';
+import 'pick_screen.dart';
 import '../media_cache.dart';
 import '../theme.dart';
 
@@ -33,8 +36,9 @@ class _DownloadLogScreenState extends State<DownloadLogScreen> {
     return s < 60 ? '$sث' : '${(s / 60).toStringAsFixed(1)}د';
   }
 
+  /// ألوان الحالة من دلالتها: مكتمل أخضر · فاشل أحمر · متوقف رمادي مقروء.
   Color _statusColor(Pal p, DownloadStatus s) => switch (s) {
-        DownloadStatus.complete => p.accent,
+        DownloadStatus.complete => p.ok,
         DownloadStatus.failed => p.error,
         DownloadStatus.stopped => p.muted,
         DownloadStatus.running => p.pill,
@@ -104,6 +108,12 @@ class _DownloadLogScreenState extends State<DownloadLogScreen> {
         .showSnackBar(SnackBar(content: Text('اتمسح $removed ملف من الكاش.')));
   }
 
+  /// إعادة تحميل نفس الرابط من غير ما المستخدم يكتبه تاني.
+  Future<void> _reload(String link) async {
+    Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => PickScreen(initialLink: link, autoStart: true)));
+  }
+
   Future<void> _copyLink(String link) async {
     await Clipboard.setData(ClipboardData(text: link));
     if (!mounted) return;
@@ -111,8 +121,16 @@ class _DownloadLogScreenState extends State<DownloadLogScreen> {
         .showSnackBar(const SnackBar(content: Text('الرابط اتنسخ.')));
   }
 
-  Future<void> _openInEditor(String link) async {
-    final f = MediaCache.i.lookup(link);
+  /// مسار الملف للسطر: المسار المسجّل لو موجود، وإلا الكاش بمفتاح الرابط.
+  String? _fileFor(DownloadEntry e) {
+    if (e.path.isNotEmpty && File(e.path).existsSync()) return e.path;
+    return MediaCache.i.lookup(e.source)?.path;
+  }
+
+  Future<void> _openInEditor(String link, {String? known}) async {
+    final f = (known != null && File(known).existsSync())
+        ? File(known)
+        : MediaCache.i.lookup(link);
     if (f == null) {
       ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('الملف مش في الكاش — افتح الرابط من شاشة الإنشاء.')));
@@ -282,6 +300,32 @@ class _DownloadLogScreenState extends State<DownloadLogScreen> {
                                       fontSize: 13,
                                       height: 1.35,
                                       color: sel ? p.onPill : p.text)),
+                              if (!_selecting && e.status == DownloadStatus.complete)
+                                Row(children: [
+                                  Icon(
+                                      _fileFor(e) == null ? Icons.cloud_off : Icons.offline_pin,
+                                      size: 14,
+                                      color: p.muted),
+                                  const SizedBox(width: 4),
+                                  Text(_fileFor(e) == null ? 'مش في الكاش' : 'جاهز من الكاش',
+                                      key: Key('log-cache-${e.id}'),
+                                      style: TextStyle(fontSize: 12, color: p.muted)),
+                                  if (_fileFor(e) == null) ...[
+                                    const SizedBox(width: 6),
+                                    TextButton(
+                                      key: Key('log-reload-${e.id}'),
+                                      onPressed: () => _reload(e.source),
+                                      style: TextButton.styleFrom(
+                                          padding:
+                                              const EdgeInsets.symmetric(horizontal: 8)),
+                                      child: Text('إعادة تحميل',
+                                          style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w800,
+                                              color: p.text)),
+                                    ),
+                                  ],
+                                ]),
                               if (!_selecting)
                                 Row(children: [
                                   TextButton(
@@ -295,7 +339,8 @@ class _DownloadLogScreenState extends State<DownloadLogScreen> {
                                   if (MediaCache.i.lookup(e.source) != null)
                                     TextButton(
                                       key: Key('log-open-${e.id}'),
-                                      onPressed: () => _openInEditor(e.source),
+                                      onPressed: () =>
+                                          _openInEditor(e.source, known: _fileFor(e)),
                                       style: TextButton.styleFrom(
                                           padding: const EdgeInsets.symmetric(horizontal: 8)),
                                       child: Text('افتح في المحرر',

@@ -173,6 +173,7 @@ class Pal {
     required this.accent,
     required this.lineStrong,
     required this.error,
+    required this.ok,
     required this.disabledText,
     required this.dark,
   });
@@ -189,6 +190,9 @@ class Pal {
   /// نص خطأ — يقرأ في الوضعين.
   final Color error;
 
+  /// نص نجاح/مكتمل — أخضر مقروء في الوضعين.
+  final Color ok;
+
   /// نص زر معطّل: مقروء لكن باهت.
   final Color disabledText;
   final bool dark;
@@ -202,6 +206,7 @@ class Pal {
     line: Color(0xFFE5E7EB),
     lineStrong: Color(0xFF7C8288),
     error: Color(0xFFB3261E),
+    ok: Color(0xFF1B7F4B),
     disabledText: Color(0xFF4B5563),
     pill: Color(0xFF111214),
     onPill: Color(0xFFFFFFFF),
@@ -218,6 +223,7 @@ class Pal {
     line: Color(0xFF26292E),
     lineStrong: Color(0xFF767C82),
     error: Color(0xFFFF8A80),
+    ok: Color(0xFF6FD69B),
     disabledText: Color(0xFFA9AFB6),
     pill: Color(0xFFF7F7F8),
     onPill: Color(0xFF0E0F11),

@@ -336,7 +336,8 @@ class _LinkPanelState extends State<LinkPanel> {
     // بند ١١: نفس الرابط اتنزّل قبل كده؟ بنفتحه من الكاش على طول.
     final cached = MediaCache.i.lookup(raw);
     if (cached != null) {
-      DownloadLog.i.finish(logId, DownloadStatus.complete, reason: 'من الكاش');
+      DownloadLog.i.finish(logId, DownloadStatus.complete,
+          reason: 'من الكاش', path: cached.path);
       setState(() {
         _busy = false;
         _step = '';
@@ -389,9 +390,11 @@ class _LinkPanelState extends State<LinkPanel> {
       });
       return;
     }
-    DownloadLog.i.finish(logId, DownloadStatus.complete);
-    // بنحفظ نسخة في الكاش بمفتاح الرابط، وبنطبّق الحد الأقصى فورًا.
-    await MediaCache.i.put(raw, File(path));
+    // بنحفظ نسخة في الكاش بمفتاح الرابط، وبنطبّق الحد الأقصى فورًا،
+    // وبنسجّل مسار الملف في السطر عشان الفتح السريع بعد كده.
+    final put = await MediaCache.i.put(raw, File(path));
+    DownloadLog.i.finish(logId, DownloadStatus.complete,
+        path: (put ?? File(path)).path);
     MediaCache.i.purge();
     await widget.onOpen(path);
   }

@@ -34,6 +34,7 @@ class DownloadEntry {
     this.endedAt,
     this.status = DownloadStatus.running,
     this.reason = '',
+    this.path = '',
   });
 
   final String id;
@@ -45,6 +46,10 @@ class DownloadEntry {
   DownloadStatus status;
   String reason;
 
+  /// مسار الفيديو المنزّل على الجهاز (بند ١١: جلب سريع من الكاش).
+  /// فاضي = مش معروف (سطر قديم) أو التحميل مكملش.
+  String path;
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'source': source,
@@ -52,6 +57,7 @@ class DownloadEntry {
         'endedAt': endedAt,
         'status': status.name,
         'reason': reason,
+        'path': path,
       };
 
   factory DownloadEntry.fromJson(Map<String, dynamic> j) => DownloadEntry(
@@ -65,6 +71,8 @@ class DownloadEntry {
           orElse: () => DownloadStatus.stopped,
         ),
         reason: (j['reason'] ?? '').toString(),
+        // سطر قديم من غير مسار: بيتقرا فاضي، مش crash.
+        path: (j['path'] ?? '').toString(),
       );
 }
 
@@ -125,9 +133,11 @@ class DownloadLog {
     return id;
   }
 
-  void finish(String id, DownloadStatus status, {String reason = '', DateTime? at}) {
+  void finish(String id, DownloadStatus status,
+      {String reason = '', DateTime? at, String path = ''}) {
     final e = byId(id);
     if (e == null) return;
+    if (path.isNotEmpty) e.path = path;
     e.status = status;
     e.reason = reason;
     e.endedAt = (at ?? DateTime.now()).millisecondsSinceEpoch;
