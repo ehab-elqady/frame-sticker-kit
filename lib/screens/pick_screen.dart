@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../download_log.dart';
+import '../media_cache.dart';
 import '../facebook.dart';
 import '../i18n.dart';
 import '../theme.dart';
@@ -326,6 +329,17 @@ class _LinkPanelState extends State<LinkPanel> {
       _reasons = const [];
       _step = 'بندوّر على الفيديو';
     });
+    // بند ١١: نفس الرابط اتنزّل قبل كده؟ بنفتحه من الكاش على طول.
+    final cached = MediaCache.i.lookup(raw);
+    if (cached != null) {
+      DownloadLog.i.finish(logId, DownloadStatus.complete, reason: 'من الكاش');
+      setState(() {
+        _busy = false;
+        _step = '';
+      });
+      await widget.onOpen(cached.path);
+      return;
+    }
     final res = await Facebook.resolve(raw);
     if (!mounted) return;
     if (!res.ok) {
@@ -372,6 +386,9 @@ class _LinkPanelState extends State<LinkPanel> {
       return;
     }
     DownloadLog.i.finish(logId, DownloadStatus.complete);
+    // بنحفظ نسخة في الكاش بمفتاح الرابط، وبنطبّق الحد الأقصى فورًا.
+    await MediaCache.i.put(raw, File(path));
+    MediaCache.i.purge();
     await widget.onOpen(path);
   }
 

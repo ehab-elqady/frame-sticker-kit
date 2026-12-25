@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../download_log.dart';
+import 'editor_screen.dart';
+import '../media_cache.dart';
 import '../theme.dart';
 
 /// سجل التحميلات: كل محاولة بحالتها وسببها، بفلتر وحذف. الشاشة نفسها مجانية بلا إعلان.
@@ -57,6 +60,52 @@ class _DownloadLogScreenState extends State<DownloadLogScreen> {
     });
   }
 
+  String _mb(int bytes) => '${(bytes / 1048576).toStringAsFixed(1)} م.ب';
+
+  Future<void> _confirmClearCache() async {
+    final n = MediaCache.i.listing().length;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('امسح الكاش؟'),
+        content: Text(
+            'فيه $n ملف في الكاش (${_mb(MediaCache.i.sizeBytes)}). لو مسحتهم، الفيديوهات هتتنزّل تاني لما تفتح روابطها.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('امسح')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final removed = MediaCache.i.clear();
+    if (!mounted) return;
+    setState(() {});
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('اتمسح $removed ملف من الكاش.')));
+  }
+
+  Future<void> _copyLink(String link) async {
+    await Clipboard.setData(ClipboardData(text: link));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('الرابط اتنسخ.')));
+  }
+
+  Future<void> _openInEditor(String link) async {
+    final f = MediaCache.i.lookup(link);
+    if (f == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('الملف مش في الكاش — افتح الرابط من شاشة الإنشاء.')));
+      return;
+    }
+    final isVideo = !RegExp(r'\.(jpg|jpeg|png|webp)$', caseSensitive: false).hasMatch(f.path);
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => isVideo
+            ? EditorScreen(videoPath: f.path)
+            : EditorScreen(imagePath: f.path)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
@@ -77,7 +126,14 @@ class _DownloadLogScreenState extends State<DownloadLogScreen> {
               icon: Icon(Icons.delete_outline, color: p.error),
               onPressed: _confirmDelete,
             )
-          else if (DownloadLog.i.entries.isNotEmpty)
+          else
+            IconButton(
+              key: const Key('clear-cache'),
+            tooltip: 'امسح الكاش (${_mb(MediaCache.i.sizeBytes)})',
+            icon: Icon(Icons.cleaning_services_outlined, color: p.text),
+            onPressed: _confirmClearCache,
+          ),
+          if (!_selecting && DownloadLog.i.entries.isNotEmpty)
             IconButton(
               key: const Key('log-select-all'),
               tooltip: 'تحديد الكل',
@@ -193,6 +249,29 @@ class _DownloadLogScreenState extends State<DownloadLogScreen> {
                                       fontSize: 13,
                                       height: 1.35,
                                       color: sel ? p.onPill : p.text)),
+                              if (!_selecting)
+                                Row(children: [
+                                  TextButton(
+                                    key: Key('log-copy-${e.id}'),
+                                    onPressed: () => _copyLink(e.source),
+                                    style: TextButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8)),
+                                    child: Text('انسخ الرابط',
+                                        style: TextStyle(fontSize: 12, color: p.muted)),
+                                  ),
+                                  if (MediaCache.i.lookup(e.source) != null)
+                                    TextButton(
+                                      key: Key('log-open-${e.id}'),
+                                      onPressed: () => _openInEditor(e.source),
+                                      style: TextButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8)),
+                                      child: Text('افتح في المحرر',
+                                          style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w800,
+                                              color: p.text)),
+                                    ),
+                                ]),
                               if (e.reason.isNotEmpty) ...[
                                 const SizedBox(height: 4),
                                 Text(e.reason,

@@ -7,6 +7,7 @@ import 'ads.dart';
 import 'app_info.dart';
 import 'app_settings.dart';
 import 'download_log.dart';
+import 'media_cache.dart';
 import 'error_log.dart';
 import 'fixed_text.dart';
 import 'ffmpeg_tools.dart';
@@ -48,6 +49,11 @@ void main() {
     if (!Store.i.onWeb) {
       await step('ErrorLog.init', () => ErrorLog.init(Store.i.root));
       await step('DownloadLog.init', () => DownloadLog.i.init(Store.i.root));
+      await step('MediaCache.init', () async {
+        MediaCache.i.init(Store.i.root);
+        // بند ١١: مسح تلقائي — أي كاش أقدم من ٧ أيام بيتشال عند الفتح.
+        MediaCache.i.purge();
+      });
       await step('WhatsApp.setRoot', () async => WhatsApp.setRoot(Store.i.root.path));
     }
     await step('ShareIntent.init', () async => ShareIntent.init());
