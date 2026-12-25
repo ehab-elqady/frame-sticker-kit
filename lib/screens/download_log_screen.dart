@@ -143,21 +143,21 @@ class _DownloadLogScreenState extends State<DownloadLogScreen> {
             IconButton(
               key: const Key('log-delete-selected'),
               tooltip: 'حذف المحدد',
-              icon: Icon(Icons.delete_outline, color: p.error),
+              icon: Icon(Icons.delete, color: p.error),
               onPressed: _confirmDelete,
             )
           else
             IconButton(
               key: const Key('clear-cache'),
             tooltip: 'امسح الكاش (${_mb(MediaCache.i.sizeBytes)})',
-            icon: Icon(Icons.cleaning_services_outlined, color: p.text),
+            icon: Icon(Icons.cleaning_services, color: p.text),
             onPressed: _confirmClearCache,
           ),
           if (!_selecting && DownloadLog.i.entries.isNotEmpty)
             IconButton(
               key: const Key('log-delete-all'),
               tooltip: 'حذف الكل',
-              icon: Icon(Icons.delete_sweep_outlined, color: p.error),
+              icon: Icon(Icons.delete_sweep, color: p.error),
               onPressed: _confirmDeleteAll,
             ),
           if (!_selecting && DownloadLog.i.entries.isNotEmpty)

@@ -137,7 +137,7 @@ class _HomeScreenState extends State<HomeScreen> {
         actions: [
           IconButton(
             tooltip: tr('settings'),
-            icon: const Icon(Icons.settings_outlined),
+            icon: const Icon(Icons.settings),
             onPressed: () => Navigator.of(context)
                 .push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
           ),
@@ -150,7 +150,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           IconButton(
             tooltip: 'آخر الأخطاء',
-            icon: const Icon(Icons.bug_report_outlined),
+            icon: const Icon(Icons.bug_report),
             onPressed: () => Navigator.of(context)
                 .push(MaterialPageRoute(builder: (_) => const LogsScreen())),
           ),
@@ -223,7 +223,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 shape: BoxShape.circle,
                 border: Border.all(color: T.red, width: 2),
               ),
-              child: const Icon(Icons.movie_filter_outlined, color: T.red, size: 44),
+              child: const Icon(Icons.movie_filter, color: T.red, size: 44),
             ),
             const SizedBox(height: 20),
             Text('لسه مفيش حزم',
@@ -306,14 +306,14 @@ class _PackTile extends StatelessWidget {
               ),
               IconButton(
                 tooltip: pack.pinned ? 'شيل التثبيت' : 'ثبّت الحزمة في الأول',
-                icon: Icon(pack.pinned ? Icons.push_pin : Icons.push_pin_outlined,
+                icon: Icon(pack.pinned ? Icons.push_pin : Icons.push_pin,
                     color: pack.pinned ? p.text : p.muted, size: 22),
                 onPressed: () async {
                   await Store.i.setPackPinned(pack, !pack.pinned);
                   onChanged();
                 },
               ),
-              Icon(pack.canExport ? Icons.check_circle : Icons.error_outline,
+              Icon(pack.canExport ? Icons.check_circle : Icons.error,
                   color: pack.canExport ? p.text : p.accent, size: 22),
             ],
           ),
@@ -324,6 +324,6 @@ class _PackTile extends StatelessWidget {
 
   Widget _ph(BuildContext context) {
     final p = Pal.of(context);
-    return Container(color: p.surface2, child: Icon(Icons.image_outlined, color: p.muted));
+    return Container(color: p.surface2, child: Icon(Icons.image, color: p.muted));
   }
 }

@@ -245,7 +245,7 @@ class _SaveSheetState extends State<SaveSheet> {
                   ),
                   child: Row(
                     children: [
-                      Icon(sel ? Icons.check_circle : Icons.folder_outlined,
+                      Icon(sel ? Icons.check_circle : Icons.folder,
                           color: sel ? pal.onPill : pal.muted, size: 22),
                       const SizedBox(width: 10),
                       Expanded(

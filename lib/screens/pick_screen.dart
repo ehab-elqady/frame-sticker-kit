@@ -108,7 +108,7 @@ class PickScreen extends StatelessWidget {
                     shape: const StadiumBorder(),
                   ),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    const Icon(Icons.image_outlined, size: 21),
+                    const Icon(Icons.image, size: 21),
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(tr('gallery'),
@@ -129,7 +129,7 @@ class PickScreen extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: PickTile(
-                    icon: Icons.chat_bubble_outline,
+                    icon: Icons.chat_bubble,
                     label: tr('whatsapp'),
                     onTap: () => _linkSheet(context, whatsapp: true),
                   ),

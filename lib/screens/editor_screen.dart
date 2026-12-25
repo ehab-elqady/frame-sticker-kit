@@ -746,7 +746,7 @@ class EditorScreenState extends State<EditorScreen> {
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: T.beige, fontSize: 17, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 22),
-                PillPrimary(tr('done'), icon: Icons.home_outlined, onTap: () {
+                PillPrimary(tr('done'), icon: Icons.home, onTap: () {
                   // بنقفل المحرر بس. اللي فتحه هو اللي يقفل نفسه — عشان مفيش pop مزدوج
                   // يطلع الرئيسية من الستاك ويسيب المستخدم على شاشة سودا.
                   if (mounted && Navigator.of(context).canPop()) {
@@ -784,7 +784,7 @@ class EditorScreenState extends State<EditorScreen> {
             child: TextButton.icon(
               key: const Key('export-png'),
               onPressed: _busy ? null : _generatePng,
-              icon: const Icon(Icons.image_outlined, size: 18),
+              icon: const Icon(Icons.image, size: 18),
               label: const Text('حفظ كصورة PNG'),
               style: TextButton.styleFrom(foregroundColor: Pal.of(context).muted),
             ),

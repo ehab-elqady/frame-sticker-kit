@@ -277,8 +277,8 @@ class _PackScreenState extends State<PackScreen> {
         elevation: 0,
         title: Text(p.name),
         actions: [
-          IconButton(onPressed: _rename, icon: const Icon(Icons.edit_outlined), tooltip: 'تعديل الاسم'),
-          IconButton(onPressed: _deletePack, icon: const Icon(Icons.delete_outline), tooltip: 'حذف الحزمة'),
+          IconButton(onPressed: _rename, icon: const Icon(Icons.edit), tooltip: 'تعديل الاسم'),
+          IconButton(onPressed: _deletePack, icon: const Icon(Icons.delete), tooltip: 'حذف الحزمة'),
         ],
       ),
       body: Column(
@@ -360,14 +360,14 @@ class _PackScreenState extends State<PackScreen> {
                         if (f.existsSync())
                           Image.file(f, fit: BoxFit.cover)
                         else
-                          const Icon(Icons.broken_image_outlined, color: T.beigeDeep),
+                          const Icon(Icons.broken_image, color: T.beigeDeep),
                         Align(
                           alignment: Alignment.topRight,
                           child: IconButton(
                             visualDensity: VisualDensity.compact,
                             tooltip: s.pinned ? 'شيل التثبيت' : 'ثبّت الملصق في الأول',
                             icon: Icon(
-                              s.pinned ? Icons.push_pin : Icons.push_pin_outlined,
+                              s.pinned ? Icons.push_pin : Icons.push_pin,
                               size: 18,
                               color: s.pinned ? T.red : Colors.white70,
                             ),
@@ -422,10 +422,10 @@ class _PackScreenState extends State<PackScreen> {
                   SoftButton('تصدير ${_selected.length} كحزمة جديدة', icon: Icons.call_split,
                       dark: true, onTap: _selected.length >= Wa.minStickers ? _partialExport : null),
                   const SizedBox(height: 10),
-                  SoftButton('نقل لمجموعة تانية', icon: Icons.drive_file_move_outline,
+                  SoftButton('نقل لمجموعة تانية', icon: Icons.drive_file_move,
                       dark: true, onTap: _moveSelected),
                   const SizedBox(height: 10),
-                  SoftButton('حذف المحددين (${_selected.length})', icon: Icons.delete_outline,
+                  SoftButton('حذف المحددين (${_selected.length})', icon: Icons.delete,
                       dark: true, onTap: _deleteSelected),
                   const SizedBox(height: 10),
                   if (shown.length != _selected.length)
@@ -636,7 +636,7 @@ class _PackScreenState extends State<PackScreen> {
                       Navigator.of(ctx).pop();
                       _copyWithoutSound(pack, sticker);
                     },
-                    icon: const Icon(Icons.volume_off_outlined, size: 18),
+                    icon: const Icon(Icons.volume_off, size: 18),
                     label: const Text('نسخة بدون صوت'),
                   ),
                 ),
@@ -647,7 +647,7 @@ class _PackScreenState extends State<PackScreen> {
                     Navigator.of(ctx).pop();
                     _changeSound(pack, sticker);
                   },
-                  icon: const Icon(Icons.music_note_outlined, size: 18),
+                  icon: const Icon(Icons.music_note, size: 18),
                   label: const Text('تغيير الصوت'),
                 ),
               ),

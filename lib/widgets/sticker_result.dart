@@ -121,7 +121,7 @@ class _StickerResultViewState extends State<StickerResultView> {
                 ],
                 RedButton('إضافة لواتساب', icon: Icons.chat, onTap: widget.onAddToWhatsApp),
                 const SizedBox(height: 8),
-                SoftButton('حفظ في حزمة تانية', icon: Icons.create_new_folder_outlined, dark: true, onTap: widget.onNewPack),
+                SoftButton('حفظ في حزمة تانية', icon: Icons.create_new_folder, dark: true, onTap: widget.onNewPack),
                 const SizedBox(height: 8),
                 SoftButton('رجوع للتعديل', icon: Icons.arrow_back, dark: true, onTap: widget.onBackToEdit),
               ],

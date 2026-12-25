@@ -185,7 +185,7 @@ class TextPanel extends StatelessWidget {
             InkWell(
               key: const Key('text-delete'),
               onTap: () => onRemove(selected),
-              child: Icon(Icons.delete_outline, color: p.muted, size: 20),
+              child: Icon(Icons.delete, color: p.muted, size: 20),
             ),
           ]),
         ],
