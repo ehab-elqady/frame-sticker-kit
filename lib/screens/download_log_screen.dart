@@ -228,17 +228,23 @@ class _DownloadLogScreenState extends State<DownloadLogScreen> {
                                 ),
                                 const SizedBox(width: 8),
                                 Expanded(
-                                  child: Text(_when(e.startedAt),
+                                  // العزل بالـLRI/PDI: من غير كده «0ث» بتلزق في
+                                  // التاريخ وتقراه مقلوب (02026-12-25 …).
+                                  child: Text('\u2066${_when(e.startedAt)}\u2069',
                                       textDirection: TextDirection.ltr,
                                       style: TextStyle(
                                           fontSize: 12,
                                           color: sel ? p.onPill : p.muted)),
                                 ),
                                 if (_took(e).isNotEmpty)
-                                  Text(_took(e),
-                                      style: TextStyle(
-                                          fontSize: 12,
-                                          color: sel ? p.onPill : p.muted)),
+                                  Padding(
+                                    padding: const EdgeInsetsDirectional.only(start: 8),
+                                    child: Text('\u2066${_took(e)}\u2069',
+                                        textDirection: TextDirection.ltr,
+                                        style: TextStyle(
+                                            fontSize: 12,
+                                            color: sel ? p.onPill : p.muted)),
+                                  ),
                               ]),
                               const SizedBox(height: 6),
                               Text(e.source,

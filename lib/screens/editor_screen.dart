@@ -457,7 +457,7 @@ class EditorScreenState extends State<EditorScreen> {
       return;
     }
     final kb = (File(out).lengthSync() / 1024).round();
-    _snack('اتحفظ PNG ${size.w}×${size.h} · $kb ك.ب');
+    _snack('اتحفظ PNG ${size.w} في ${size.h} · $kb ك.ب');
   }
 
   Future<void> _generate() async {

@@ -91,7 +91,7 @@ class _StickerResultViewState extends State<StickerResultView> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  Text('${(widget.durationMs / 1000).toStringAsFixed(1)} ثانية · 512×512',
+                  Text('${(widget.durationMs / 1000).toStringAsFixed(1)} ثانية · 512 في 512',
                       style: T.onDarkSmall),
                   if (widget.note.isNotEmpty) ...[
                     const SizedBox(height: 10),

@@ -56,7 +56,7 @@ class SettingsScreen extends StatelessWidget {
             const SizedBox(height: 18),
             _sec(p, tr('about')),
             _row(p, tr('quality'), tr('high')),
-            _row(p, tr('version'), '2.0 (build 12)'),
+            _row(p, tr('version'), AppInfo.versionLabel),
           ],
         ),
       ),

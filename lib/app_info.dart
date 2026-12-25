@@ -12,6 +12,12 @@ class AppInfo extends ChangeNotifier {
   static const _kRights = 'info_rights';
   static const _kLogo = 'info_logo_on';
 
+  /// رقم النسخة الظاهر في الإعدادات — مصدر واحد. متطابق مع `pubspec.yaml`
+  /// (test/app_info_test.dart بيتأكد)، و`appBuildNumber` هو اللي الـCI بيحطه.
+  static const appVersion = '1.0.23';
+  static const appBuildNumber = 2024;
+  static const versionLabel = '$appVersion ($appBuildNumber)';
+
   /// سطر حقوق التطبيق — بيتزوّد لوحده لما الشعار يكون شغال.
   static const appRightsLine = 'الصور من تطبيق لقطة — الحقوق محفوظة لأصحابها.';
 

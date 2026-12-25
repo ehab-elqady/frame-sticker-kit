@@ -13,6 +13,7 @@ import 'package:laqta/screens/download_log_screen.dart';
 import 'package:laqta/screens/editor_screen.dart';
 import 'package:laqta/screens/pack_screen.dart';
 import 'package:laqta/screens/save_sheet.dart';
+import 'package:laqta/widgets/sticker_result.dart';
 import 'package:laqta/store.dart';
 import 'package:laqta/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -216,6 +217,36 @@ void main() {
     ));
     await tester.pump(const Duration(milliseconds: 100));
     await _shot(tester, key, '05-download-log');
+    await tester.binding.setSurfaceSize(null);
+  });
+
+  testWidgets('شاشة النتيجة', (tester) async {
+    final key = GlobalKey();
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    await tester.pumpWidget(RepaintBoundary(
+      key: key,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: _theme(Brightness.dark),
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: StickerResultView(
+              webpPath: 'test/fixtures/photo.png',
+              framePath: 'test/fixtures/photo.png',
+              opusPath: null,
+              durationMs: 2400,
+              note: '',
+              onAddToWhatsApp: () {},
+              onNewPack: () {},
+              onBackToEdit: () {},
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pump(const Duration(milliseconds: 100));
+    await _shot(tester, key, '08-result-view');
     await tester.binding.setSurfaceSize(null);
   });
 }
