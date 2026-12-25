@@ -16,8 +16,8 @@ class AppInfo extends ChangeNotifier {
 
   /// رقم النسخة الظاهر في الإعدادات — مصدر واحد. متطابق مع `pubspec.yaml`
   /// (test/app_info_test.dart بيتأكد)، و`appBuildNumber` هو اللي الـCI بيحطه.
-  static const appVersion = '1.0.24';
-  static const appBuildNumber = 25;
+  static const appVersion = '1.0.25';
+  static const appBuildNumber = 26;
   static const versionLabel = '$appVersion ($appBuildNumber)';
 
   /// سطر حقوق التطبيق — بيتزوّد لوحده لما الشعار يكون شغال.
