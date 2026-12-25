@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
 
@@ -347,7 +348,7 @@ class EditorScreenState extends State<EditorScreen> {
         height: 34,
         child: OutlinedButton.icon(
           onPressed: _markExclude,
-          icon: Icon(_exFrom == null ? Icons.content_cut : Icons.check,
+          icon: FaIcon(_exFrom == null ? FontAwesomeIcons.scissors : FontAwesomeIcons.check,
               size: 16, color: _exFrom == null ? p.muted : p.accentOnPill),
           label: Text(_exFrom == null ? tr('exclude') : tr('exclude_end'),
               style: TextStyle(
@@ -970,7 +971,7 @@ class EditorScreenState extends State<EditorScreen> {
               IconButton(
                 key: const Key('play-pause'),
                 onPressed: _togglePlay,
-                icon: Icon(_playing ? Icons.pause : Icons.play_arrow, size: 22),
+                icon: FaIcon(_playing ? FontAwesomeIcons.pause : FontAwesomeIcons.play, size: 18),
                 color: p.text,
                 visualDensity: VisualDensity.compact,
               ),

@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'ui_state.dart';
+import 'widgets/label_with_icon.dart';
+
 /// هوية «غرفة المونتاج»: مسرح غامق للفيديو + بيج للأدوات + أحمر أساسي واحد.
 class T {
   // النظام المعتمد: أسود #111214 · أبيض #FFFFFF · أصفر #FFD84D.
@@ -69,11 +72,13 @@ class T {
 
 /// زر أحمر أساسي — واحد بس في كل شاشة.
 class RedButton extends StatelessWidget {
-  const RedButton(this.label, {super.key, this.onTap, this.busy = false, this.icon});
+  const RedButton(this.label,
+      {super.key, this.onTap, this.busy = false, this.icon, this.iconWidget});
   final String label;
   final VoidCallback? onTap;
   final bool busy;
   final IconData? icon;
+  final Widget? iconWidget;
 
   @override
   Widget build(BuildContext context) {
@@ -95,10 +100,12 @@ class RedButton extends StatelessWidget {
         child: busy
             ? const SizedBox(
                 height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
-            : Row(mainAxisSize: MainAxisSize.min, children: [
-                if (icon != null) ...[Icon(icon, size: 20), const SizedBox(width: 8)],
-                Text(label),
-              ]),
+            : LabelWithIcon(
+                icon: iconWidget ??
+                    (icon == null ? const SizedBox.shrink() : Icon(icon, size: 20, color: Colors.white)),
+                label: label,
+                gap: (iconWidget ?? icon) == null ? 0 : 8,
+              ),
       ),
     );
   }
@@ -106,10 +113,12 @@ class RedButton extends StatelessWidget {
 
 /// زر ثانوي فاتح — كل الأفعال التانية نص أو زر بيج، مش أحمر.
 class SoftButton extends StatelessWidget {
-  const SoftButton(this.label, {super.key, this.onTap, this.icon, this.dark = false});
+  const SoftButton(this.label,
+      {super.key, this.onTap, this.icon, this.iconWidget, this.dark = false});
   final String label;
   final VoidCallback? onTap;
   final IconData? icon;
+  final Widget? iconWidget;
   final bool dark;
 
   @override
@@ -126,10 +135,11 @@ class SoftButton extends StatelessWidget {
           foregroundColor: fg,
           shape: const StadiumBorder(),
         ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (icon != null) ...[Icon(icon, size: 20), const SizedBox(width: 8)],
-          Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
-        ]),
+        child: LabelWithIcon(
+          icon: iconWidget ?? (icon == null ? const SizedBox.shrink() : Icon(icon, size: 20, color: fg)),
+          label: label,
+          gap: (iconWidget ?? icon) == null ? 0 : 8,
+        ),
       ),
     );
   }
@@ -330,36 +340,49 @@ class PillButton extends StatelessWidget {
 
 /// الزر الأساسي في النظام الجديد: pill كامل العرض، أسود في الفاتح وأبيض في الغامق.
 class PillPrimary extends StatelessWidget {
-  const PillPrimary(this.label, {super.key, this.onTap, this.icon, this.busy = false});
+  const PillPrimary(this.label,
+      {super.key, this.onTap, this.icon, this.iconWidget, this.busy = false, this.state});
   final String label;
   final VoidCallback? onTap;
   final IconData? icon;
+
+  /// أيقونة جاهزة (مثلاً Font Awesome) — بتاخد الأولوية على [icon].
+  final Widget? iconWidget;
   final bool busy;
+
+  /// بند ١٠: لو محدد، لون الزر بيتبع الحالة دي بدل الاشتقاق التلقائي.
+  final BtnState? state;
 
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
     final enabled = onTap != null && !busy;
+    final st = state ?? (busy ? BtnState.working : (enabled ? BtnState.idle : BtnState.disabled));
+    final c = btnColors(p, st);
     return SizedBox(
       height: 56,
       width: double.infinity,
       child: FilledButton(
         onPressed: enabled ? onTap : null,
         style: FilledButton.styleFrom(
-          backgroundColor: p.pill,
-          foregroundColor: p.onPill,
-          disabledBackgroundColor: p.pill.withValues(alpha: 0.35),
+          backgroundColor: c.bg,
+          foregroundColor: c.fg,
+          disabledBackgroundColor: btnColors(p, BtnState.disabled).bg,
+          disabledForegroundColor: btnColors(p, BtnState.disabled).fg,
           shape: const StadiumBorder(),
         ),
         child: busy
             ? SizedBox(
                 height: 22,
                 width: 22,
-                child: CircularProgressIndicator(strokeWidth: 2.4, color: p.onPill))
-            : Row(mainAxisSize: MainAxisSize.min, children: [
-                Text(label, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-                if (icon != null) ...[const SizedBox(width: 8), Icon(icon, size: 20)],
-              ]),
+                child: CircularProgressIndicator(strokeWidth: 2.4, color: c.fg))
+            : LabelWithIcon(
+                icon: iconWidget ??
+                    (icon == null ? const SizedBox.shrink() : Icon(icon, size: 20, color: c.fg)),
+                label: label,
+                gap: (iconWidget ?? icon) == null ? 0 : 8,
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: c.fg),
+              ),
       ),
     );
   }

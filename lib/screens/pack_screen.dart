@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -306,7 +307,7 @@ class _PackScreenState extends State<PackScreen> {
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
                 hintText: 'فلتر بالوصف أو الإيموجي',
-                prefixIcon: const Icon(Icons.search, size: 20),
+                prefixIcon: const FaIcon(FontAwesomeIcons.magnifyingGlass, size: 18),
                 suffixIcon: _query.isEmpty
                     ? null
                     : IconButton(
