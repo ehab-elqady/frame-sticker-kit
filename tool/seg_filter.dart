@@ -1,6 +1,6 @@
 // بيطبع فلتر الاختيار اللي التصدير بيستخدمه — للتست الحقيقي على ffmpeg.
 import 'dart:io';
-import '../lib/segments.dart';
+import 'package:laqta/segments.dart';
 
 void main(List<String> a) {
   final start = int.parse(a[0]), end = int.parse(a[1]);
