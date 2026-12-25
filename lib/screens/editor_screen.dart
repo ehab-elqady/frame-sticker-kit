@@ -56,7 +56,6 @@ class EditorScreenState extends State<EditorScreen> {
   bool _ready = false;
   bool _hasAudio = false;
   bool _busy = false;
-  bool _advanced = false;
   String _progress = '';
 
   // كل الشاشات جوه نفس الـScaffold: تعديل ← نتيجة ← حفظ ← تم. مفيش Navigator.push خالص.
@@ -893,8 +892,8 @@ class EditorScreenState extends State<EditorScreen> {
             Expanded(
               child: PillButton(tr('zoom'),
                   icon: Icons.search,
-                  active: _advanced,
-                  onTap: () => setState(() => _advanced = !_advanced)),
+                  active: false,
+                  onTap: _openAdvanced),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -902,55 +901,6 @@ class EditorScreenState extends State<EditorScreen> {
                   active: _showText, onTap: () => setState(() => _showText = !_showText)),
             ),
           ]),
-          if (_advanced) ...[
-            const SizedBox(height: 6),
-            Row(children: [
-              Text(tr('box_size'), style: TextStyle(fontSize: 13, color: p.muted)),
-              Expanded(
-                child: Slider(
-                  key: const Key('box-size'),
-                  value: _cropSize.clamp(0.2, 2.0),
-                  min: 0.2,
-                  max: 2.0,
-                  onChanged: (v) => setState(() => _cropSize = v),
-                ),
-              ),
-            ]),
-            // قص حر: نسبة يختارها المستخدم، ولو صغّر أكتر من الفيديو يبقى حشو شفاف.
-            Row(children: [
-              _AspectChip(
-                key: const Key('free-crop'),
-                label: 'حر',
-                active: _free,
-                onTap: () => setState(() {
-                  _free = !_free;
-                  if (!_free) {
-                    _aspect = 1;
-                    _cropSize = _cropSize.clamp(0.35, 1.0);
-                  }
-                }),
-              ),
-              const SizedBox(width: 8),
-              for (final a in const [1.0, 0.8, 0.5625, 1.7777])
-                Padding(
-                  padding: const EdgeInsets.only(left: 6),
-                  child: _AspectChip(
-                    label: a == 1
-                        ? '1:1'
-                        : a == 0.8
-                            ? '4:5'
-                            : a == 0.5625
-                                ? '9:16'
-                                : '16:9',
-                    active: _free && (_aspect - a).abs() < 0.01,
-                    onTap: () => setState(() {
-                      _free = true;
-                      _aspect = a;
-                    }),
-                  ),
-                ),
-            ]),
-          ],
           if (_showText) ...[
             const SizedBox(height: 12),
             _textPanel(),
@@ -963,7 +913,83 @@ class EditorScreenState extends State<EditorScreen> {
       ),
     );
   }
+
+  /// «متقدم»: الضبط الدقيق هنا — التكبير بإصبعين على المسرح هو الأساس.
+  Future<void> _openAdvanced() async {
+    final p = Pal.of(context);
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: p.bg,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('متقدم', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: p.text)),
+            const SizedBox(height: 4),
+            Text('التكبير بإصبعين على المسرح. الأدوات دي للضبط الدقيق بس.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12.5, color: p.muted)),
+            const SizedBox(height: 10),
+            Row(children: [
+              Text(tr('box_size'), style: TextStyle(fontSize: 13, color: p.muted)),
+              Expanded(
+                child: Slider(
+                  key: const Key('box-size'),
+                  value: _cropSize.clamp(0.2, 2.0),
+                  min: 0.2,
+                  max: 2.0,
+                  onChanged: (v) {
+                    setSheet(() => _cropSize = v);
+                    setState(() {});
+                  },
+                ),
+              ),
+            ]),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              _AspectChip(
+                key: const Key('free-crop'),
+                label: 'حر',
+                active: _free,
+                onTap: () {
+                  setSheet(() {
+                    _free = !_free;
+                    if (!_free) {
+                      _aspect = 1;
+                      _cropSize = _cropSize.clamp(0.35, 1.0);
+                    }
+                  });
+                  setState(() {});
+                },
+              ),
+              for (final a in const [1.0, 0.8, 0.5625, 1.7777])
+                _AspectChip(
+                  label: a == 1
+                      ? '1:1'
+                      : a == 0.8
+                          ? '4:5'
+                          : a == 0.5625
+                              ? '9:16'
+                              : '16:9',
+                  active: _free && (_aspect - a).abs() < 0.01,
+                  onTap: () {
+                    setSheet(() {
+                      _free = true;
+                      _aspect = a;
+                    });
+                    setState(() {});
+                  },
+                ),
+            ]),
+          ]),
+        ),
+      ),
+    );
+  }
+
 }
+
 
 /// شريحة اختيار نسبة القص.
 class _AspectChip extends StatelessWidget {
