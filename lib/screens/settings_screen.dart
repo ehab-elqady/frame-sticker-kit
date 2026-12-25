@@ -137,11 +137,15 @@ class SettingsScreen extends StatelessWidget {
               ],
             ),
           ),
-          Switch(
-            key: const Key('logo-switch'),
-            value: info.logoOn,
-            activeThumbColor: p.pill,
-            onChanged: (v) => info.setLogoOn(v),
+          // بيسمع AppInfo عشان السويتش يتحدّث فورًا من غير خروج ودخول.
+          ListenableBuilder(
+            listenable: info,
+            builder: (_, __) => Switch(
+              key: const Key('logo-switch'),
+              value: info.logoOn,
+              activeThumbColor: p.pill,
+              onChanged: (v) => info.setLogoOn(v),
+            ),
           ),
         ],
       ),
